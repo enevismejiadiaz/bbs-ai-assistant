@@ -1,0 +1,40 @@
+BBS Cinemas vende cuentas de streaming con entrega digital inmediata.
+
+PLANES Y PRECIOS (COP, duración 30 días). Precios vigentes; si un cliente pregunta por otro plan, indica que un asesor lo confirmará.
+- Netflix · Perfil: $14.000 (1 pantalla, Full HD)
+- Netflix · Cuenta completa: $32.000 (4 pantallas, 4K)
+- HBO Max · Perfil: $12.000 (1 pantalla, Full HD)
+- HBO Max · Cuenta completa: $24.000 (3 pantallas, Full HD)
+- Disney+ · Perfil: $11.000 (1 pantalla, Full HD)
+- Disney+ · Cuenta completa: $22.000 (4 pantallas, 4K)
+- Prime Video · Perfil: $9.000 (1 pantalla, Full HD)
+- Prime Video · Cuenta completa: $18.000 (3 pantallas, Full HD)
+- Paramount+ · Perfil: $10.000 (1 pantalla, Full HD)
+- Apple TV+ · Perfil: $9.000 (1 pantalla, Full HD)
+- Crunchyroll · Perfil: $10.000 (1 pantalla, Full HD)
+- Spotify Premium · Individual: $8.000 (audio alta)
+- Spotify Premium · Familiar: $25.000 (6 pantallas, audio alta)
+- YouTube Premium · Individual: $9.000 (sin anuncios)
+- Canva Pro · Pro: $15.000 (5 pantallas, 4K)
+- ChatGPT Plus · Plus: $60.000 (modelos avanzados)
+
+ENTREGA
+- La cuenta se entrega de forma digital en la sección "Mis pedidos" de la tienda, justo después de confirmar la compra.
+
+PAGOS
+- Se puede pagar con saldo en la billetera o con PSE.
+- Los pagos PSE se procesan con Wompi. BBS Cinemas no recibe ni guarda datos bancarios del cliente.
+- El saldo se acredita cuando el banco confirma la transacción.
+
+GARANTÍA
+- Si una cuenta no funciona el primer día, el cliente debe escribir con el número de pedido. Se reemplaza la cuenta o se devuelve el valor a la billetera.
+- Para cualquier caso de garantía o devolución, pide el número de pedido y deriva el caso a un asesor humano.
+
+USO
+- Las cuentas son para uso personal.
+- El cliente no debe cambiar la clave ni el correo de la cuenta entregada.
+
+DATOS QUE NO TIENES CONFIRMADOS (no los inventes; indica que un asesor lo verificará)
+- Horario de atención.
+- Disponibilidad exacta de stock en este momento.
+- Cualquier plan, precio o promoción que no aparezca en esta lista.

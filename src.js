@@ -25,6 +25,8 @@ const DATA_DIR = path.resolve(process.env.DATA_DIR || './data');
 const AUTH_DIR = path.join(DATA_DIR, 'auth_info');
 const DB_PATH = path.join(DATA_DIR, 'bbs.sqlite');
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
+const KNOWLEDGE_FILE = path.join(process.cwd(), 'conocimiento.md');
+const KNOWLEDGE = fs.existsSync(KNOWLEDGE_FILE) ? fs.readFileSync(KNOWLEDGE_FILE, 'utf8').trim() : '';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(AUTH_DIR, { recursive: true });
@@ -126,7 +128,7 @@ function enqueue(jid, task) {
 async function askGemini(jid, prompt, media) {
   if (!GEMINI_API_KEY) return 'En este momento no tengo configurada la IA. Por favor, espera a que un asesor te atienda.';
   const history = db.prepare('SELECT role,content FROM messages WHERE jid=? ORDER BY id DESC LIMIT ?').all(jid, MAX_HISTORY).reverse();
-  const system = `Eres ${BOT_NAME}, asistente virtual de ${BUSINESS}. Atiendes clientes en español colombiano, con amabilidad, claridad y mensajes breves. Tu objetivo es orientar y ayudar a comprar sin presionar. No inventes precios, disponibilidad, garantías, medios de pago ni condiciones. Si no tienes un dato confirmado, indica que un asesor lo verificará. No solicites contraseñas, códigos de verificación ni datos bancarios. Si el cliente pide una persona, reclama, solicita devolución o necesita una excepción, recomienda atención humana y no inventes soluciones. No afirmes que un pago fue recibido sin confirmación.`;
+  const system = `Eres ${BOT_NAME}, asistente virtual de ${BUSINESS}. Atiendes clientes en español colombiano, con amabilidad, claridad y mensajes breves. Tu objetivo es orientar y ayudar a comprar sin presionar. No inventes precios, disponibilidad, garantías, medios de pago ni condiciones. Si no tienes un dato confirmado, indica que un asesor lo verificará. No solicites contraseñas, códigos de verificación ni datos bancarios. Si el cliente pide una persona, reclama, solicita devolución o necesita una excepción, recomienda atención humana y no inventes soluciones. No afirmes que un pago fue recibido sin confirmación.${KNOWLEDGE ? `\n\nInformación oficial del negocio. Úsala para precios, planes, pagos y garantía; no digas nada que no esté aquí:\n${KNOWLEDGE}` : ''}`;
   const contents = history.map(x => ({
     role: x.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: x.content }]
