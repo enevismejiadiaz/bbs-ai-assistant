@@ -34,7 +34,9 @@ USO
 - Las cuentas son para uso personal.
 - El cliente no debe cambiar la clave ni el correo de la cuenta entregada.
 
+HORARIO DE ATENCIÓN
+- De 8:00 a. m. a 10:00 p. m., de lunes a domingo.
+
 DATOS QUE NO TIENES CONFIRMADOS (no los inventes; indica que un asesor lo verificará)
-- Horario de atención.
 - Disponibilidad exacta de stock en este momento.
 - Cualquier plan, precio o promoción que no aparezca en esta lista.
