@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BBS AI Assistant</title>
+<link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#080b0a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="BBS AI"><link rel="apple-touch-icon" href="/icon.svg">
 <style>
 :root{color-scheme:dark;--bg:#080b0a;--panel:#111715;--line:#26342e;--green:#b6ff35;--muted:#91a099}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f3f7f4;font:15px Inter,system-ui,Arial}
@@ -44,6 +45,19 @@ header{height:68px;border-bottom:1px solid var(--line);display:flex;align-items:
 <p class="muted">Al pausar la IA, los mensajes entrantes de ese cliente no recibirán respuesta automática. Puedes seguir respondiendo desde aquí.</p>
 </section>
 </div>
+<section id="campaigns" class="box" style="margin-top:14px">
+<h3>Campaña a clientes</h3>
+<p class="muted">Envía solo a números que aceptaron recibir mensajes. Cada envío lleva una pausa aleatoria y se agrega la opción STOP. Quien responda STOP queda excluido automáticamente.</p>
+<form id="campaignForm">
+<textarea id="campMessage" maxlength="1000" rows="4" placeholder="Escribe el mensaje de la campaña" style="width:100%;background:#0b100e;color:white;border:1px solid var(--line);border-radius:9px;padding:12px;font:inherit"></textarea>
+<p class="row" style="margin:10px 0"><input id="campFile" type="file" accept=".csv,.txt"></p>
+<p class="muted">El archivo puede tener un número por línea o separados por comas. Se aceptan números colombianos de 10 dígitos (3xx…) o con código 57.</p>
+<p><label><input id="campConsent" type="checkbox" style="width:auto"> Confirmo que todos los números de este archivo aceptaron recibir estos mensajes.</label></p>
+<div class="toolbar"><button>Enviar campaña</button><span id="quotaText" class="muted"></span></div>
+<div id="campStatus" class="muted"></div>
+</form>
+<table style="width:100%;margin-top:14px;border-collapse:collapse"><thead><tr class="muted" style="text-align:left"><th>ID</th><th>Mensaje</th><th>Estado</th><th>Resultado</th></tr></thead><tbody id="campaignList"></tbody></table>
+</section>
 </main>
 <script src="/config.js"></script>
 <script>
@@ -57,12 +71,16 @@ $('loginBtn').onclick=async()=>{try{const x=await fetch(endpoint('/api/login'),{
 $('password').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
 $('logout').onclick=()=>{localStorage.removeItem('bbs_token');location.reload()};
 async function refresh(){try{const s=await api('/api/status');$('connection').textContent=s.connection==='connected'?'● WhatsApp conectado':s.connection==='qr'?'● Esperando QR':'● Desconectado';$('statusText').textContent=s.connection;$('modelText').textContent=s.aiConfigured?s.model:'IA sin API key';$('qrbox').classList.toggle('hidden',!s.qr);if(s.qr)$('qr').src=s.qr;
-chats=await api('/api/chats');$('countText').textContent=chats.length;renderChats();if(selected)await loadMessages();}catch(e){if(e.message.includes('autorizado')){localStorage.removeItem('bbs_token');location.reload()}}}
+chats=await api('/api/chats');$('countText').textContent=chats.length;renderChats();if(selected)await loadMessages();loadCampaigns().catch(()=>{});}catch(e){if(e.message.includes('autorizado')){localStorage.removeItem('bbs_token');location.reload()}}}
 function renderChats(){$('chats').innerHTML=chats.map(c=>`<div class="chat ${selected===c.jid?'active':''}" data-jid="${encodeURIComponent(c.jid)}"><strong>${esc(c.name||c.jid)} ${c.paused?'⏸':''}</strong><small>${esc(c.last_message||'Sin mensajes')}</small></div>`).join('')||'<p class="muted">Aún no hay conversaciones.</p>';document.querySelectorAll('.chat').forEach(el=>el.onclick=()=>{selected=decodeURIComponent(el.dataset.jid);renderChats();loadMessages()})}
 async function loadMessages(){const c=chats.find(x=>x.jid===selected);if(!c)return;$('chatTitle').textContent=c.name||c.jid;$('chatSub').textContent=c.jid;$('pauseBtn').classList.remove('hidden');paused=Boolean(c.paused);$('pauseBtn').textContent=paused?'Reactivar IA':'Pausar IA';const ms=await api('/api/chats/'+encodeURIComponent(selected)+'/messages');$('messages').innerHTML=ms.map(m=>`<div class="bubble ${m.role==='user'?'user':'assistant'}">${esc(m.content)}<div class="muted">${m.role==='user'?'Cliente':'Asistente / asesor'} · ${esc(m.created_at||'')}</div></div>`).join('');$('messages').scrollTop=$('messages').scrollHeight}
 $('pauseBtn').onclick=async()=>{if(!selected)return;await api('/api/chats/'+encodeURIComponent(selected)+'/pause',{method:'POST',body:JSON.stringify({paused:!paused})});await refresh()};
 $('replyForm').onsubmit=async e=>{e.preventDefault();const text=$('reply').value.trim();if(!selected||!text)return;await api('/api/chats/'+encodeURIComponent(selected)+'/reply',{method:'POST',body:JSON.stringify({text})});$('reply').value='';await refresh()};
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+async function loadCampaigns(){const q=await api('/api/campaigns/quota');$('quotaText').textContent=`Hoy puedes enviar ${q.remaining} de ${q.limit} mensajes${q.running?' · campaña en curso':''}`;const list=await api('/api/campaigns');$('campaignList').innerHTML=list.map(c=>`<tr><td>${c.id}</td><td>${esc(c.preview||'')}</td><td>${esc(c.status)}</td><td>${c.sent||0} enviados · ${c.failed||0} fallidos · ${c.skipped||0} omitidos · ${c.queued||0} en cola</td></tr>`).join('')||'<tr><td colspan="4" class="muted">Aún no hay campañas.</td></tr>'}
+function parseNumbers(text){return text.split(/[\s,;]+/).map(s=>s.replace(/\D/g,'')).filter(s=>s.length>=10)}
+$('campaignForm').onsubmit=async e=>{e.preventDefault();const status=$('campStatus');status.textContent='';const message=$('campMessage').value.trim();if(!$('campConsent').checked){status.textContent='Confirma que los números aceptaron recibir mensajes.';return}const file=$('campFile').files[0];if(!file){status.textContent='Sube el archivo con los números.';return}const numbers=parseNumbers(await file.text());try{const r=await api('/api/campaigns',{method:'POST',body:JSON.stringify({message,numbers,consent:true})});status.textContent=`Campaña ${r.id} iniciada: ${r.sendable} a enviar, ${r.optout} excluidos por STOP, ${r.invalid} números inválidos.`;$('campMessage').value='';$('campFile').value='';$('campConsent').checked=false;await loadCampaigns()}catch(err){status.textContent=err.message}};
 if(token)showApp();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
 </script>
 </body></html>

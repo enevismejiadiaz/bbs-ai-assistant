@@ -27,6 +27,12 @@ const DB_PATH = path.join(DATA_DIR, 'bbs.sqlite');
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
 const KNOWLEDGE_FILE = path.join(process.cwd(), 'conocimiento.md');
 const KNOWLEDGE = fs.existsSync(KNOWLEDGE_FILE) ? fs.readFileSync(KNOWLEDGE_FILE, 'utf8').trim() : '';
+const DAILY_LIMIT = Math.max(1, Number(process.env.BROADCAST_DAILY_LIMIT || 100));
+const DELAY_MIN_S = Math.max(5, Number(process.env.BROADCAST_DELAY_MIN_S || 20));
+const DELAY_MAX_S = Math.max(DELAY_MIN_S, Number(process.env.BROADCAST_DELAY_MAX_S || 45));
+const OPTOUT_WORDS = ['STOP', 'BAJA', 'CANCELAR'];
+const OPTIN_WORDS = ['ALTA', 'ACTIVAR'];
+const CAMPAIGN_FOOTER = '\n\nSi no quieres seguir recibiendo estos mensajes, responde STOP.';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(AUTH_DIR, { recursive: true });
@@ -47,6 +53,29 @@ CREATE TABLE IF NOT EXISTS chats (
  paused INTEGER DEFAULT 0,
  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+`);
+db.exec(`
+CREATE TABLE IF NOT EXISTS optouts (
+ jid TEXT PRIMARY KEY,
+ created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS campaigns (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ message TEXT NOT NULL,
+ status TEXT NOT NULL DEFAULT 'queued',
+ created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+ finished_at TEXT
+);
+CREATE TABLE IF NOT EXISTS campaign_items (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ campaign_id INTEGER NOT NULL,
+ number TEXT NOT NULL,
+ jid TEXT,
+ status TEXT NOT NULL DEFAULT 'queued',
+ error TEXT,
+ sent_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_items_campaign ON campaign_items(campaign_id, status);
 `);
 const insertMessage = db.prepare('INSERT INTO messages(jid,role,content) VALUES(?,?,?)');
 const upsertChat = db.prepare(`INSERT INTO chats(jid,name,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
@@ -112,6 +141,84 @@ app.post('/api/chats/:jid/reply', auth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ----- Campañas masivas: solo a números con aceptación, con pausas y límite diario -----
+const isOptedOut = db.prepare('SELECT 1 FROM optouts WHERE jid=?');
+const sentLast24h = db.prepare("SELECT COUNT(*) AS n FROM campaign_items WHERE status='sent' AND sent_at >= datetime('now','-24 hours')");
+const setItem = db.prepare('UPDATE campaign_items SET status=?, jid=?, error=?, sent_at=? WHERE id=?');
+let campaignRunning = false;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const randomDelayMs = () => (DELAY_MIN_S + Math.random() * (DELAY_MAX_S - DELAY_MIN_S)) * 1000;
+function quota() {
+  const used = sentLast24h.get().n;
+  return { limit: DAILY_LIMIT, used, remaining: Math.max(0, DAILY_LIMIT - used) };
+}
+function normalizeNumber(raw) {
+  let digits = String(raw).replace(/\D/g, '');
+  if (digits.length === 10 && digits.startsWith('3')) digits = '57' + digits;
+  return digits.length === 12 && digits.startsWith('57') ? digits : null;
+}
+async function runCampaign(id) {
+  campaignRunning = true;
+  db.prepare("UPDATE campaigns SET status='running' WHERE id=?").run(id);
+  const campaign = db.prepare('SELECT message FROM campaigns WHERE id=?').get(id);
+  const items = db.prepare("SELECT id, number FROM campaign_items WHERE campaign_id=? AND status='queued' ORDER BY id").all(id);
+  const stamp = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
+  try {
+    for (const item of items) {
+      while (connection !== 'connected') await sleep(15000);
+      if (quota().remaining <= 0) break; // Lo que queda en cola espera al siguiente día.
+      try {
+        const [found] = await sock.onWhatsApp(`${item.number}@s.whatsapp.net`);
+        if (!found?.exists) { setItem.run('not_on_whatsapp', null, null, null, item.id); continue; }
+        if (isOptedOut.get(found.jid)) { setItem.run('optout', found.jid, null, null, item.id); continue; }
+        await sock.sendMessage(found.jid, { text: campaign.message + CAMPAIGN_FOOTER });
+        upsertChat.run(found.jid, item.number);
+        insertMessage.run(found.jid, 'assistant', `[CAMPAÑA] ${campaign.message}`);
+        setItem.run('sent', found.jid, null, stamp(), item.id);
+      } catch (e) {
+        setItem.run('failed', null, e.message, null, item.id);
+      }
+      await sleep(randomDelayMs());
+    }
+  } finally {
+    db.prepare("UPDATE campaigns SET status='done', finished_at=CURRENT_TIMESTAMP WHERE id=?").run(id);
+    campaignRunning = false;
+  }
+}
+app.get('/api/campaigns/quota', auth, (req, res) => res.json({ ...quota(), running: campaignRunning }));
+app.get('/api/campaigns', auth, (req, res) => {
+  res.json(db.prepare(`SELECT c.id, c.status, c.created_at, c.finished_at, substr(c.message,1,120) AS preview,
+    SUM(i.status='sent') AS sent, SUM(i.status='failed') AS failed, SUM(i.status='queued') AS queued,
+    SUM(i.status IN ('optout','not_on_whatsapp')) AS skipped
+    FROM campaigns c LEFT JOIN campaign_items i ON i.campaign_id=c.id
+    GROUP BY c.id ORDER BY c.id DESC LIMIT 50`).all());
+});
+app.post('/api/campaigns', auth, (req, res) => {
+  const message = String(req.body?.message || '').trim();
+  const raw = Array.isArray(req.body?.numbers) ? req.body.numbers : [];
+  if (req.body?.consent !== true) return res.status(400).json({ error: 'Confirma que todos los números aceptaron recibir estos mensajes' });
+  if (!message || message.length > 1000) return res.status(400).json({ error: 'El mensaje debe tener entre 1 y 1000 caracteres' });
+  if (raw.length > 500) return res.status(400).json({ error: 'Máximo 500 números por campaña' });
+  if (campaignRunning) return res.status(409).json({ error: 'Ya hay una campaña en curso' });
+  if (!sock || connection !== 'connected') return res.status(503).json({ error: 'WhatsApp no está conectado' });
+  const normalized = raw.map(normalizeNumber);
+  const valid = [...new Set(normalized.filter(Boolean))];
+  const invalid = raw.length - normalized.filter(Boolean).length;
+  const optedOut = valid.filter(n => isOptedOut.get(`${n}@s.whatsapp.net`));
+  const sendable = valid.length - optedOut.length;
+  if (sendable === 0) return res.status(400).json({ error: 'No hay números válidos para enviar' });
+  const { remaining } = quota();
+  if (sendable > remaining) return res.status(400).json({ error: `Hoy solo puedes enviar ${remaining} mensajes más (límite diario ${DAILY_LIMIT})` });
+  const id = db.transaction(() => {
+    const { lastInsertRowid } = db.prepare('INSERT INTO campaigns(message) VALUES(?)').run(message);
+    const insertItem = db.prepare('INSERT INTO campaign_items(campaign_id, number, status) VALUES(?,?,?)');
+    for (const n of valid) insertItem.run(lastInsertRowid, n, optedOut.includes(n) ? 'optout' : 'queued');
+    return Number(lastInsertRowid);
+  })();
+  runCampaign(id).catch(e => console.error('Campaña', id, e.message));
+  res.json({ ok: true, id, sendable, optout: optedOut.length, invalid });
+});
+
 function serializeMessage(m) {
   const msg = m.message || {};
   const type = Object.keys(msg).find(k => !['messageContextInfo','senderKeyDistributionMessage'].includes(k));
@@ -159,6 +266,17 @@ async function handleIncoming(m) {
   const { type, body, msg } = serializeMessage(m);
   const contact = m.pushName || jid.split('@')[0];
   upsertChat.run(jid, contact);
+  const keyword = body.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
+  if (OPTOUT_WORDS.includes(keyword)) {
+    db.prepare('INSERT OR IGNORE INTO optouts(jid) VALUES(?)').run(jid);
+    await sock.sendMessage(jid, { text: 'Listo, no te enviaremos más mensajes de campañas. Si cambias de opinión, escribe ALTA.' });
+    return;
+  }
+  if (OPTIN_WORDS.includes(keyword)) {
+    db.prepare('DELETE FROM optouts WHERE jid=?').run(jid);
+    await sock.sendMessage(jid, { text: 'Listo, volverás a recibir nuestros mensajes.' });
+    return;
+  }
   const chat = db.prepare('SELECT paused FROM chats WHERE jid=?').get(jid);
   if (chat?.paused) return;
   let prompt = body;
@@ -215,6 +333,8 @@ async function connectWhatsApp() {
       if (stateName === 'open') {
         connection = 'connected'; qrData = null; lastError = '';
         console.log('WhatsApp conectado');
+        const pending = db.prepare("SELECT id FROM campaigns WHERE status IN ('queued','running') ORDER BY id LIMIT 1").get();
+        if (pending && !campaignRunning) runCampaign(pending.id).catch(e => console.error('Campaña', pending.id, e.message));
       }
       if (stateName === 'close') {
         connection = 'disconnected';
