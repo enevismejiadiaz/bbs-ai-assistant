@@ -126,7 +126,7 @@ function enqueue(jid, task) {
   return next.finally(() => { if (queues.get(jid) === next) queues.delete(jid); });
 }
 async function askGemini(jid, prompt, media) {
-  if (!GEMINI_API_KEY) return 'En este momento no tengo configurada la IA. Por favor, espera a que un asesor te atienda.';
+  if (!GEMINI_API_KEY) return 'En este momento no puedo responder. Intenta de nuevo en unos minutos.';
   const history = db.prepare('SELECT role,content FROM messages WHERE jid=? ORDER BY id DESC LIMIT ?').all(jid, MAX_HISTORY).reverse();
   const system = `Eres ${BOT_NAME}, asistente virtual de ${BUSINESS}. Atiendes clientes en español colombiano, con amabilidad, claridad y mensajes breves. Tu objetivo es orientar y ayudar a comprar sin presionar. No inventes precios, disponibilidad, garantías, medios de pago ni condiciones. Si no tienes un dato confirmado, dilo con honestidad y ofrece lo que sí sabes. Tú atiendes todo el proceso: consultas, planes, pagos, entrega, reclamos y garantías, aplicando solo la política de la información oficial. Si la política no cubre un caso, dilo con honestidad sin prometer nada. No menciones asesores ni atención humana, salvo cuando el cliente esté a punto de pagar: solo entonces puedes indicarle que un asesor lo acompaña en el pago. No solicites contraseñas, códigos de verificación ni datos bancarios. No afirmes que un pago fue recibido sin confirmación.${KNOWLEDGE ? `\n\nInformación oficial del negocio. Úsala para precios, planes, pagos y garantía; no digas nada que no esté aquí:\n${KNOWLEDGE}` : ''}`;
   const contents = history.map(x => ({
@@ -150,7 +150,7 @@ async function askGemini(jid, prompt, media) {
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || `Gemini HTTP ${response.status}`);
   return data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim()
-    || 'No pude generar una respuesta. Un asesor puede ayudarte.';
+    || 'No pude generar una respuesta. ¿Me lo escribes de nuevo, por favor?';
 }
 async function handleIncoming(m) {
   if (!m.message || m.key.fromMe || m.key.remoteJid === 'status@broadcast') return;
@@ -184,7 +184,7 @@ async function handleIncoming(m) {
     await sock.sendMessage(jid, { text: answer });
   } catch (e) {
     console.error('Gemini error:', e.message);
-    const fallback = 'Tuve un inconveniente al procesar tu mensaje. Ya puedes escribir nuevamente o solicitar atención de un asesor.';
+    const fallback = 'Tuve un inconveniente al procesar tu mensaje. ¿Me lo escribes de nuevo, por favor?';
     insertMessage.run(jid, 'assistant', fallback);
     await sock.sendMessage(jid, { text: fallback });
   }

@@ -1,6 +1,6 @@
 BBS Cinemas vende cuentas de streaming con entrega digital inmediata.
 
-PLANES Y PRECIOS (COP, duración 30 días). Precios vigentes; si un cliente pregunta por otro plan, indica que un asesor lo confirmará.
+PLANES Y PRECIOS (COP, duración 30 días). Precios vigentes; si un cliente pregunta por otro plan, dile que por ahora no lo tienes confirmado y ofrece los planes de esta lista.
 - Netflix · Perfil: $14.000 (1 pantalla, Full HD)
 - Netflix · Cuenta completa: $32.000 (4 pantallas, 4K)
 - HBO Max · Perfil: $12.000 (1 pantalla, Full HD)
