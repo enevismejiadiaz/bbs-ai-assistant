@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BBS AI Assistant</title>
+<style>
+:root{color-scheme:dark;--bg:#080b0a;--panel:#111715;--line:#26342e;--green:#b6ff35;--muted:#91a099}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f3f7f4;font:15px Inter,system-ui,Arial}
+button,input{font:inherit}button{cursor:pointer;border:0;border-radius:9px;padding:10px 14px;background:var(--green);color:#10150c;font-weight:700}
+input{background:#0b100e;color:white;border:1px solid var(--line);border-radius:9px;padding:12px;width:100%}
+header{height:68px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 22px}
+.brand{font-weight:800;letter-spacing:.4px}.brand b{color:var(--green)}.muted{color:var(--muted);font-size:13px}
+.wrap{max-width:1250px;margin:auto;padding:22px}.stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.stat,.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}.stat{min-width:170px;flex:1}
+.layout{display:grid;grid-template-columns:340px 1fr;gap:14px;min-height:520px}
+.chatlist{max-height:65vh;overflow:auto}.chat{padding:13px;border-bottom:1px solid var(--line);cursor:pointer}.chat.active,.chat:hover{background:#1b2821}.chat strong{display:block}.chat small{color:var(--muted)}
+.messages{height:48vh;overflow:auto;padding:14px;background:#0b100e;border-radius:10px;margin:12px 0}
+.bubble{max-width:80%;padding:10px 12px;border-radius:12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}.user{background:#24352b}.assistant{background:#1b2420;margin-left:auto;border:1px solid #33473a}
+.row{display:flex;gap:8px}.row input{flex:1}.hidden{display:none!important}
+#login{max-width:360px;margin:12vh auto}.qr{width:230px;background:white;padding:8px;border-radius:12px}
+#qrbox{text-align:center;padding:14px}.tag{color:var(--green)}.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:750px){.layout{grid-template-columns:1fr}.chatlist{max-height:230px}.messages{height:42vh}.wrap{padding:12px}header{padding:0 14px}}
+</style>
+</head>
+<body>
+<header><div class="brand">BBS <b>AI ASSISTANT</b></div><div class="toolbar"><span id="connection" class="muted">Verificando...</span><button id="logout" class="hidden">Salir</button></div></header>
+<section id="login" class="box">
+<h2>Acceso administrador</h2><p class="muted">Ingresa la clave configurada en tu archivo .env.</p>
+<input id="password" type="password" placeholder="Contraseña"><p><button id="loginBtn">Entrar</button></p><div id="loginError" class="muted"></div>
+</section>
+<main id="app" class="wrap hidden">
+<div class="stats">
+<div class="stat"><div class="muted">Estado de WhatsApp</div><h3 id="statusText">—</h3></div>
+<div class="stat"><div class="muted">Motor IA</div><h3 id="modelText">—</h3></div>
+<div class="stat"><div class="muted">Conversaciones</div><h3 id="countText">0</h3></div>
+</div>
+<div id="qrbox" class="box hidden"><h3>Vincula tu WhatsApp</h3><p class="muted">En WhatsApp: Dispositivos vinculados → Vincular dispositivo.</p><img id="qr" class="qr"><p class="muted">El QR se actualiza automáticamente.</p></div>
+<div class="layout">
+<aside class="box"><h3>Conversaciones</h3><div id="chats" class="chatlist"></div></aside>
+<section class="box">
+<div class="toolbar"><div style="flex:1"><h3 id="chatTitle">Selecciona un cliente</h3><div id="chatSub" class="muted"></div></div><button id="pauseBtn" class="hidden">Pausar IA</button></div>
+<div id="messages" class="messages"></div>
+<form id="replyForm" class="row"><input id="reply" placeholder="Responder como asesor..." autocomplete="off"><button>Enviar</button></form>
+<p class="muted">Al pausar la IA, los mensajes entrantes de ese cliente no recibirán respuesta automática. Puedes seguir respondiendo desde aquí.</p>
+</section>
+</div>
+</main>
+<script src="/config.js"></script>
+<script>
+let token=localStorage.getItem('bbs_token')||'', selected='', chats=[], paused=false;
+const API_BASE=(window.BBS_API_URL||'').replace(/\/$/,'');
+const endpoint=url=>API_BASE+url;
+const $=id=>document.getElementById(id);
+async function api(url,opts={}){const r=await fetch(endpoint(url),{...opts,headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,...opts.headers}});if(!r.ok)throw new Error((await r.json()).error||'Error');return r.json()}
+function showApp(){ $('login').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');refresh();setInterval(refresh,4000); }
+$('loginBtn').onclick=async()=>{try{const x=await fetch(endpoint('/api/login'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('password').value})});const d=await x.json();if(!x.ok)throw Error(d.error);token=d.token;localStorage.setItem('bbs_token',token);showApp()}catch(e){$('loginError').textContent=e.message}};
+$('password').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
+$('logout').onclick=()=>{localStorage.removeItem('bbs_token');location.reload()};
+async function refresh(){try{const s=await api('/api/status');$('connection').textContent=s.connection==='connected'?'● WhatsApp conectado':s.connection==='qr'?'● Esperando QR':'● Desconectado';$('statusText').textContent=s.connection;$('modelText').textContent=s.aiConfigured?s.model:'IA sin API key';$('qrbox').classList.toggle('hidden',!s.qr);if(s.qr)$('qr').src=s.qr;
+chats=await api('/api/chats');$('countText').textContent=chats.length;renderChats();if(selected)await loadMessages();}catch(e){if(e.message.includes('autorizado')){localStorage.removeItem('bbs_token');location.reload()}}}
+function renderChats(){$('chats').innerHTML=chats.map(c=>`<div class="chat ${selected===c.jid?'active':''}" data-jid="${encodeURIComponent(c.jid)}"><strong>${esc(c.name||c.jid)} ${c.paused?'⏸':''}</strong><small>${esc(c.last_message||'Sin mensajes')}</small></div>`).join('')||'<p class="muted">Aún no hay conversaciones.</p>';document.querySelectorAll('.chat').forEach(el=>el.onclick=()=>{selected=decodeURIComponent(el.dataset.jid);renderChats();loadMessages()})}
+async function loadMessages(){const c=chats.find(x=>x.jid===selected);if(!c)return;$('chatTitle').textContent=c.name||c.jid;$('chatSub').textContent=c.jid;$('pauseBtn').classList.remove('hidden');paused=Boolean(c.paused);$('pauseBtn').textContent=paused?'Reactivar IA':'Pausar IA';const ms=await api('/api/chats/'+encodeURIComponent(selected)+'/messages');$('messages').innerHTML=ms.map(m=>`<div class="bubble ${m.role==='user'?'user':'assistant'}">${esc(m.content)}<div class="muted">${m.role==='user'?'Cliente':'Asistente / asesor'} · ${esc(m.created_at||'')}</div></div>`).join('');$('messages').scrollTop=$('messages').scrollHeight}
+$('pauseBtn').onclick=async()=>{if(!selected)return;await api('/api/chats/'+encodeURIComponent(selected)+'/pause',{method:'POST',body:JSON.stringify({paused:!paused})});await refresh()};
+$('replyForm').onsubmit=async e=>{e.preventDefault();const text=$('reply').value.trim();if(!selected||!text)return;await api('/api/chats/'+encodeURIComponent(selected)+'/reply',{method:'POST',body:JSON.stringify({text})});$('reply').value='';await refresh()};
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+if(token)showApp();
+</script>
+</body></html>
