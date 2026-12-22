@@ -227,6 +227,47 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
 .danger{color:var(--red)}
 @media (max-width:759px){.crumb{display:none}.rail .desk-only{display:none}.icon-btn.only-phone{display:grid}#connectionText{display:none}.pill{padding:8px 10px}.dash-big{font-size:32px}.pl-row{grid-template-columns:84px minmax(0,1fr) auto}}
 
+/* Inicio, imágenes y accesos rápidos */
+[hidden]{display:none!important}
+.home{display:flex;flex-direction:column;gap:16px}
+.hero{padding:22px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;position:relative;overflow:hidden;background:linear-gradient(135deg,rgba(57,255,20,.16),rgba(10,132,255,.07) 60%,rgba(20,20,22,.8))}
+.hero::after{content:"";position:absolute;right:-70px;top:-70px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(57,255,20,.2),transparent 70%);pointer-events:none}
+.hero-title{font-family:var(--display);font-size:24px;font-weight:700;margin:6px 0 4px}
+.hero-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.hero-ai{font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.kpi{padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.kpi-ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:rgba(57,255,20,.1);color:var(--accent);flex:none}
+.kpi-ico svg.i{width:19px;height:19px}
+.kpi-val{font-family:var(--display);font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi-lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.home-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;align-items:start}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel-card{padding:18px;min-width:0}
+.panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+.link-btn{background:none;border:0;color:var(--accent);font-weight:600;font-size:13px;cursor:pointer;padding:4px 2px}
+.empty-note{padding:10px 2px;margin:0}
+.row-item{display:flex;align-items:center;gap:12px;padding:10px;border-radius:14px;cursor:pointer;transition:background .2s}
+.row-item:hover{background:rgba(255,255,255,.05)}
+.avatar.sm,.c-avatar.sm{width:36px;height:36px;font-size:13px}
+.quick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.qtile{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--stroke);border-radius:16px;background:rgba(255,255,255,.04);color:var(--text);cursor:pointer;text-align:left;font:inherit;min-width:0;transition:background .2s,border-color .2s,transform .15s var(--ease)}
+.qtile:hover{background:rgba(255,255,255,.08);border-color:rgba(57,255,20,.3)}
+.qtile:active{transform:scale(.97)}
+.qtile b{display:block;font-size:14px;font-weight:600}
+.qtile small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qtile>span:last-child{min-width:0}
+.img-slots{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.img-slot{background:rgba(255,255,255,.04);border:1px solid var(--stroke);border-radius:16px;padding:12px;min-width:0}
+.img-box{position:relative;aspect-ratio:16/9;border-radius:12px;background:rgba(0,0,0,.35);border:1px dashed var(--stroke);display:grid;place-items:center;overflow:hidden;margin-bottom:10px}
+.img-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.img-box .img-empty svg.i{width:26px;height:26px;color:var(--faint)}
+.img-box img:not([hidden])+.img-empty{display:none}
+.img-pick{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.img-prev{width:72px;height:72px;border-radius:12px;object-fit:cover;border:1px solid var(--stroke)}
+@media (max-width:1099px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.home-grid{grid-template-columns:1fr}}
+@media (max-width:759px){.hero-side{align-items:flex-start}.img-slots{grid-template-columns:1fr}}
+
 /* Tablet */
 @media (max-width:1099px){
   .chats-view.active{grid-template-columns:280px minmax(0,1fr)}
@@ -296,11 +337,7 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
 
     <!-- Inicio -->
     <section id="view-home" class="view">
-      <div class="stats">
-        <div class="card stat"><div class="eyebrow">WhatsApp</div><div id="statusText" class="value">—</div></div>
-        <div class="card stat"><div class="eyebrow">Motor de IA</div><div id="modelText" class="value">—</div></div>
-        <div class="card stat"><div class="eyebrow">Conversaciones</div><div id="countText" class="value">0</div></div>
-      </div>
+      <div id="homeWrap" class="home"></div>
     </section>
 
     <!-- Chats -->
@@ -372,6 +409,18 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
         <label class="eyebrow" style="display:block;margin-bottom:6px">Avisar cuántos días antes</label>
         <input id="remDays" class="field" type="number" min="1" max="30" style="max-width:140px;margin-bottom:12px">
         <textarea id="remTemplate" class="field" rows="5" maxlength="1000"></textarea>
+        <div class="img-slots">
+          <div class="img-slot">
+            <div class="eyebrow fl">Imagen para aviso por vencer</div>
+            <div class="img-box"><img id="imgSoonPrev" alt="" hidden><span class="img-empty" data-icon="image"></span></div>
+            <div class="row-actions" style="justify-content:flex-start"><label class="file-btn mini"><span>Elegir imagen</span><input id="imgSoonFile" type="file" accept="image/jpeg,image/png,image/webp"></label><button id="imgSoonRemove" class="btn btn-ghost mini" type="button">Quitar</button></div>
+          </div>
+          <div class="img-slot">
+            <div class="eyebrow fl">Imagen para aviso de vencida</div>
+            <div class="img-box"><img id="imgExpPrev" alt="" hidden><span class="img-empty" data-icon="image"></span></div>
+            <div class="row-actions" style="justify-content:flex-start"><label class="file-btn mini"><span>Elegir imagen</span><input id="imgExpFile" type="file" accept="image/jpeg,image/png,image/webp"></label><button id="imgExpRemove" class="btn btn-ghost mini" type="button">Quitar</button></div>
+          </div>
+        </div>
         <div class="row-actions" style="margin-top:12px;justify-content:flex-start">
           <button id="saveReminders" class="btn" type="button">Guardar</button>
           <button id="resetReminder" class="btn btn-ghost" type="button">Restaurar recomendada</button>
@@ -453,6 +502,11 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
           <div class="campaign-grid">
             <div>
               <textarea id="campMessage" class="field" maxlength="1000" rows="5" placeholder="Escribe el mensaje de la campaña"></textarea>
+              <div class="img-pick">
+                <label class="file-btn"><span data-icon="image"></span><span>Agregar imagen</span><input id="campImage" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                <img id="campImagePrev" class="img-prev" alt="" hidden>
+                <button id="campImageRemove" class="btn btn-ghost mini" type="button" hidden>Quitar</button>
+              </div>
               <div style="margin-top:12px;display:flex;align-items:center;flex-wrap:wrap;gap:8px">
                 <label class="file-btn"><span data-icon="upload"></span><span>Elegir lista</span><input id="campFile" type="file" accept=".csv,.txt"></label>
                 <span id="fileName" class="file-name">Ningún archivo seleccionado</span>
@@ -487,20 +541,28 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
 <script src="/config.js"></script>
 <script>
 const ICONS={
-  home:'<path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
-  chat:'<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
-  logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>',
-  send:'<path d="M12 19V5"/><path d="M5.5 11.5L12 5l6.5 6.5"/>',
-  megaphone:'<path d="M3 10.5v3a1.5 1.5 0 0 0 1.5 1.5H7l6 4V5L7 9H4.5A1.5 1.5 0 0 0 3 10.5z"/><path d="M16 8.5a5 5 0 0 1 0 7"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12"/>',
-  upload:'<path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4.5 14.5v3.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5"/>',
-  chev:'<path d="M15 5l-7 7 7 7"/>',
-  plus:'<path d="M12 5v14M5 12h14"/>',
-  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 13.5A6.5 6.5 0 0 1 21.5 20"/>',
-  settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
-  pause:'<rect x="7" y="5" width="3.5" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="3.5" height="14" rx="1.2" fill="currentColor"/>',
-  play:'<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/>'
+  home:['M3 10.5L12 3l9 7.5','M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5'],
+  chat:['M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
+  users:['M16 19.5v-1a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5v1','M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z','M21 19.5v-1a3.5 3.5 0 0 0-2.6-3.4','M15.5 4.2a3.5 3.5 0 0 1 0 6.8'],
+  megaphone:['M3 11v2a1 1 0 0 0 1 1h2l6 4V6L6 10H4a1 1 0 0 0-1 1z','M16 9a4 4 0 0 1 0 6','M18.5 6.5a8 8 0 0 1 0 11'],
+  settings:['M4 7h16','M4 12h16','M4 17h16','M8 4v6','M16 9v6','M11 14v6'],
+  logout:['M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3','M10 16l-4-4 4-4','M6 12h10'],
+  send:['M21 3L10 14','M21 3l-7 18-4-7-7-4z'],
+  plus:['M12 5v14','M5 12h14'],
+  upload:['M12 15V4','M7.5 8.5L12 4l4.5 4.5','M4 14.5V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5'],
+  chev:['M15 5l-7 7 7 7'],
+  pause:['M9 5.5v13','M15 5.5v13'],
+  play:['M8 5.5v13l10.5-6.5z'],
+  image:['M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z','M8.5 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z','M21 16l-5.5-5.5L7 19'],
+  clock:['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z','M12 7.5V12l3 2'],
+  alert:['M10.3 4.3L2.6 17.6A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z','M12 10v4','M12 17.5v.01'],
+  wallet:['M3 7a2 2 0 0 1 2-2h13v4','M3 7v11a2 2 0 0 0 2 2h14V9H5a2 2 0 0 1-2-2','M16 14h2'],
+  trend:['M3 17l6-6 4 4 8-8','M14 7h7v7'],
+  calendar:['M4 5h16v15H4z','M4 10h16','M8 3v4','M16 3v4'],
+  sparkle:['M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'],
+  check:['M5 12.5l4.5 4.5L19 7.5'],
 };
-const icon=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
+const icon=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${(ICONS[n]||[]).map(d=>`<path d="${d}"/>`).join('')}</svg>`;
 function paintIcons(root=document){root.querySelectorAll('[data-icon]').forEach(el=>{if(!el.firstChild)el.innerHTML=icon(el.dataset.icon)})}
 paintIcons();
 
@@ -538,16 +600,15 @@ async function refresh(){try{
   const s=await api('/api/status');
   $('connection').dataset.state=s.connection;
   $('connectionText').textContent=CONN[s.connection]||s.connection;
-  $('statusText').textContent=CONN[s.connection]||s.connection;
-  $('modelText').textContent=s.aiConfigured?s.model:'Sin clave';
+  serverStatus=s;
   $('qrbox').classList.toggle('hidden',!s.qr);
   if(s.qr&&$('qr').getAttribute('src')!==s.qr)$('qr').src=s.qr;
   chats=await api('/api/chats');
-  $('countText').textContent=chats.length;
   renderChats();
   if(selected)await loadMessages();
   await loadCampaigns().catch(()=>{});
   await loadClients().catch(()=>{});
+  renderHome();
 }catch(e){if(e.message.includes('autorizado')){localStorage.removeItem('bbs_token');location.reload()}}}
 
 /* La lista solo se redibuja si cambió algo: así no se pierden clics ni el scroll */
@@ -649,6 +710,8 @@ async function loadReminderSettings(){
   $('remDays').value=r.days;
   $('remTemplate').value=r.template;
   $('remStatus').textContent='';
+  setImgPreview('soon',r.images?.soon);
+  setImgPreview('expired',r.images?.expired);
 }
 $('saveReminders').onclick=async()=>{
   const st=$('remStatus');st.textContent='Guardando…';
@@ -785,9 +848,136 @@ $('stFile').onchange=async()=>{
   $('stFile').value='';
 };
 
+// Imágenes (campañas y avisos): JPG, PNG o WEBP de hasta 2 MB
+const IMG_TYPES=['image/jpeg','image/png','image/webp'];
+function readImage(file){
+  return new Promise((resolve,reject)=>{
+    if(!file)return resolve(null);
+    if(!IMG_TYPES.includes(file.type))return reject(new Error('Usa una imagen JPG, PNG o WEBP'));
+    if(file.size>2*1024*1024)return reject(new Error('La imagen pasa de 2 MB'));
+    const r=new FileReader();
+    r.onload=()=>resolve({mime:file.type,data:String(r.result).split(',')[1]});
+    r.onerror=()=>reject(new Error('No pude leer la imagen'));
+    r.readAsDataURL(file);
+  });
+}
+let campImage=null;
+function clearCampImage(){
+  campImage=null;$('campImage').value='';
+  $('campImagePrev').hidden=true;$('campImagePrev').removeAttribute('src');
+  $('campImageRemove').hidden=true;
+}
+$('campImage').onchange=async()=>{
+  const f=$('campImage').files[0];if(!f)return;
+  try{
+    campImage=await readImage(f);
+    $('campImagePrev').src=`data:${campImage.mime};base64,${campImage.data}`;
+    $('campImagePrev').hidden=false;$('campImageRemove').hidden=false;
+  }catch(e){clearCampImage();$('campStatus').textContent=e.message}
+};
+$('campImageRemove').onclick=clearCampImage;
+
+function setImgPreview(kind,src){
+  const img=$(kind==='soon'?'imgSoonPrev':'imgExpPrev');
+  if(src){img.src=src;img.hidden=false}else{img.removeAttribute('src');img.hidden=true}
+}
+async function saveReminderImage(kind,file){
+  const st=$('remStatus');st.textContent='Guardando imagen…';
+  try{
+    const img=await readImage(file);
+    await api('/api/reminders/image',{method:'POST',body:JSON.stringify({kind,...img})});
+    await loadReminderSettings();st.textContent='Imagen guardada';
+  }catch(e){st.textContent=e.message}
+}
+async function removeReminderImage(kind){
+  const st=$('remStatus');
+  try{
+    await api('/api/reminders/image',{method:'POST',body:JSON.stringify({kind,remove:true})});
+    await loadReminderSettings();st.textContent='Imagen quitada';
+  }catch(e){st.textContent=e.message}
+}
+$('imgSoonFile').onchange=()=>{const f=$('imgSoonFile').files[0];$('imgSoonFile').value='';if(f)saveReminderImage('soon',f)};
+$('imgExpFile').onchange=()=>{const f=$('imgExpFile').files[0];$('imgExpFile').value='';if(f)saveReminderImage('expired',f)};
+$('imgSoonRemove').onclick=()=>removeReminderImage('soon');
+$('imgExpRemove').onclick=()=>removeReminderImage('expired');
+
+// Inicio
+let serverStatus={}, quotaInfo=null, lastHomeHtml='';
+const greeting=()=>{const h=new Date().getHours();return h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches'};
+const dueLabel=d=>d<0?`Venció hace ${-d} día(s)`:d===0?'Vence hoy':`Vence en ${d} día(s)`;
+function renderHome(){
+  const conn=serverStatus.connection||'disconnected';
+  const soon=clients.filter(c=>c.status==='soon').length;
+  const expired=clients.filter(c=>c.status==='expired').length;
+  const due=clients.filter(c=>c.status!=='active').sort((a,b)=>a.days-b.days).slice(0,6);
+  const recent=chats.slice(0,5);
+  const today=new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
+  const kpi=(ic,val,lbl)=>`<div class="card kpi"><span class="kpi-ico">${icon(ic)}</span><div class="kpi-val">${val}</div><div class="kpi-lbl">${lbl}</div></div>`;
+  const dueRows=due.map(c=>{const [label,cls]=CLIENT_STATUS[c.status];return `<div class="row-item" data-go="clients">
+    <div class="c-avatar sm" style="background:${PLAT_COLORS[c.platform]||'#A855F7'}">${esc(initials(c.name))}</div>
+    <div class="chat-body"><div class="chat-name">${esc(c.name)}</div><div class="chat-snippet">${esc(c.platform)} · ${dueLabel(c.days)}</div></div>
+    <span class="status ${cls}">${label}</span></div>`}).join('');
+  const chatRows=recent.map(c=>`<div class="row-item" data-go="chat" data-jid="${encodeURIComponent(c.jid)}">
+    <div class="avatar sm">${esc(initials(c.name||c.jid))}</div>
+    <div class="chat-body"><div class="chat-name">${esc(c.name||numberOf(c.jid))}${c.paused?'<span class="paused-tag">Pausada</span>':''}</div>
+    <div class="chat-snippet">${esc(c.last_message||'Sin mensajes')}</div></div></div>`).join('');
+  const html=`
+  <section class="card hero">
+    <div>
+      <div class="eyebrow">${esc(today)}</div>
+      <h2 class="hero-title">${greeting()}</h2>
+      <p class="muted">Así va tu negocio: chats, vencimientos y ventas.</p>
+    </div>
+    <div class="hero-side">
+      <span class="pill" data-state="${conn}"><span class="dot"></span>${CONN[conn]||conn}</span>
+      <span class="muted hero-ai">${serverStatus.aiConfigured?'IA · '+esc(serverStatus.model):'IA sin configurar'}</span>
+    </div>
+  </section>
+  <div class="kpis">
+    ${kpi('chat',chats.length,'Conversaciones')}
+    ${kpi('clock',soon,'Por vencer')}
+    ${kpi('alert',expired,'Vencidas')}
+    ${kpi('wallet',fmtCOP(stats?stats.monthTotal:0),'Ventas del mes')}
+  </div>
+  <div class="home-grid">
+    <section class="card panel-card">
+      <div class="panel-head"><h3>Vencimientos</h3><button class="link-btn" data-go="clients">Ver todos</button></div>
+      ${dueRows||'<p class="muted empty-note">Todo al día: no hay vencimientos próximos.</p>'}
+    </section>
+    <div class="stack">
+      <section class="card panel-card">
+        <div class="panel-head"><h3>Accesos rápidos</h3></div>
+        <div class="quick">
+          <button class="qtile" data-go="newchat"><span class="kpi-ico">${icon('send')}</span><span><b>Escribir</b><small>A un número nuevo</small></span></button>
+          <button class="qtile" data-go="campaign"><span class="kpi-ico">${icon('megaphone')}</span><span><b>Campaña</b><small>${quotaInfo?`${quotaInfo.remaining} envíos hoy`:'Clientes autorizados'}</small></span></button>
+          <button class="qtile" data-go="newclient"><span class="kpi-ico">${icon('plus')}</span><span><b>Cliente</b><small>Agregar vencimiento</small></span></button>
+          <button class="qtile" data-go="settings"><span class="kpi-ico">${icon('settings')}</span><span><b>Recordatorios</b><small>Plantilla e imágenes</small></span></button>
+        </div>
+      </section>
+      <section class="card panel-card">
+        <div class="panel-head"><h3>Conversaciones recientes</h3><button class="link-btn" data-go="chats">Abrir</button></div>
+        ${chatRows||'<p class="muted empty-note">Aún no hay conversaciones.</p>'}
+      </section>
+    </div>
+  </div>`;
+  if(html!==lastHomeHtml){lastHomeHtml=html;$('homeWrap').innerHTML=html}
+}
+$('homeWrap').addEventListener('click',e=>{
+  const el=e.target.closest('[data-go]');if(!el)return;
+  const go=el.dataset.go;
+  if(go==='chat'){showView('chats');selectChat(decodeURIComponent(el.dataset.jid));return}
+  if(go==='chats'){showView('chats');return}
+  if(go==='newchat'){showView('chats');if($('newChatForm').classList.contains('hidden'))$('newChatBtn').click();return}
+  if(go==='campaign'){showView('campaigns');return}
+  if(go==='newclient'){showView('clients');openClientForm(null);return}
+  if(go==='clients'){showView('clients');return}
+  if(go==='settings'){showView('settings');return}
+});
+
 const CAMP_STATUS={done:'Terminada',running:'En curso',queued:'En cola'};
 async function loadCampaigns(){
   const q=await api('/api/campaigns/quota');
+  quotaInfo=q;
   $('quotaText').textContent=`Hoy: ${q.remaining} de ${q.limit} disponibles${q.running?' · en curso':''}`;
   const list=await api('/api/campaigns');
   const html=list.map(c=>`<div class="camp-row">
@@ -808,9 +998,9 @@ $('campaignForm').onsubmit=async e=>{
   if(!file){status.textContent='Elige el archivo con los números.';return}
   const numbers=parseNumbers(await file.text());
   try{
-    const r=await api('/api/campaigns',{method:'POST',body:JSON.stringify({message,numbers,consent:true})});
+    const r=await api('/api/campaigns',{method:'POST',body:JSON.stringify({message,numbers,consent:true,image:campImage})});
     status.textContent=`Campaña ${r.id} iniciada: ${r.sendable} para enviar, ${r.optout} excluidos por STOP, ${r.invalid} números inválidos.`;
-    $('campMessage').value='';$('campFile').value='';$('fileName').textContent='Ningún archivo seleccionado';$('campConsent').checked=false;
+    $('campMessage').value='';$('campFile').value='';$('fileName').textContent='Ningún archivo seleccionado';$('campConsent').checked=false;clearCampImage();
     await loadCampaigns();
   }catch(err){status.textContent=err.message}
 };

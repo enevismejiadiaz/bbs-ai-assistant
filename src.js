@@ -106,6 +106,12 @@ CREATE TABLE IF NOT EXISTS reminder_log (
     db.exec("UPDATE clients SET start_date = substr(created_at,1,10) WHERE start_date IS NULL");
   }
 }
+// Migración: imagen opcional en campañas.
+{
+  const cols = db.prepare('PRAGMA table_info(campaigns)').all().map(c => c.name);
+  if (!cols.includes('image_mime')) db.exec('ALTER TABLE campaigns ADD COLUMN image_mime TEXT');
+  if (!cols.includes('image_data')) db.exec('ALTER TABLE campaigns ADD COLUMN image_data TEXT');
+}
 const insertMessage = db.prepare('INSERT INTO messages(jid,role,content) VALUES(?,?,?)');
 const upsertChat = db.prepare(`INSERT INTO chats(jid,name,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
  ON CONFLICT(jid) DO UPDATE SET name=excluded.name,updated_at=CURRENT_TIMESTAMP`);
@@ -212,7 +218,27 @@ app.post('/api/clients/:id/remind', auth, async (req, res) => {
   }
 });
 app.get('/api/reminders/settings', auth, (req, res) => {
-  res.json({ days: reminderDays(), template: reminderTemplate(), defaultTemplate: DEFAULT_REMINDER_TEMPLATE });
+  const dataUrl = img => (img ? `data:${img.mime};base64,${img.data}` : null);
+  res.json({
+    days: reminderDays(),
+    template: reminderTemplate(),
+    defaultTemplate: DEFAULT_REMINDER_TEMPLATE,
+    images: { soon: dataUrl(reminderImage('soon')), expired: dataUrl(reminderImage('expired')) },
+  });
+});
+app.post('/api/reminders/image', auth, (req, res) => {
+  const kind = req.body?.kind;
+  if (!['soon', 'expired'].includes(kind)) return res.status(400).json({ error: 'Tipo de aviso no válido' });
+  if (req.body?.remove) {
+    db.prepare('DELETE FROM settings WHERE key=?').run(`reminder_img_${kind}`);
+    return res.json({ ok: true });
+  }
+  try {
+    setSetting.run(`reminder_img_${kind}`, JSON.stringify(cleanImage(req.body)));
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
 });
 app.post('/api/reminders/settings', auth, (req, res) => {
   const days = Math.round(Number(req.body?.days));
@@ -297,7 +323,7 @@ function normalizeNumber(raw) {
 async function runCampaign(id) {
   campaignRunning = true;
   db.prepare("UPDATE campaigns SET status='running' WHERE id=?").run(id);
-  const campaign = db.prepare('SELECT message FROM campaigns WHERE id=?').get(id);
+  const campaign = db.prepare('SELECT message, image_mime, image_data FROM campaigns WHERE id=?').get(id);
   const items = db.prepare("SELECT id, number FROM campaign_items WHERE campaign_id=? AND status='queued' ORDER BY id").all(id);
   const stamp = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
   try {
@@ -308,9 +334,11 @@ async function runCampaign(id) {
         const [found] = await sock.onWhatsApp(`${item.number}@s.whatsapp.net`);
         if (!found?.exists) { setItem.run('not_on_whatsapp', null, null, null, item.id); continue; }
         if (isOptedOut.get(found.jid)) { setItem.run('optout', found.jid, null, null, item.id); continue; }
-        await sock.sendMessage(found.jid, { text: campaign.message });
+        await sock.sendMessage(found.jid, campaign.image_data
+          ? { image: Buffer.from(campaign.image_data, 'base64'), caption: campaign.message }
+          : { text: campaign.message });
         ensureChat.run(found.jid, item.number);
-        insertMessage.run(found.jid, 'assistant', `[CAMPAÑA] ${campaign.message}`);
+        insertMessage.run(found.jid, 'assistant', `[CAMPAÑA]${campaign.image_data ? ' [imagen]' : ''} ${campaign.message}`);
         setItem.run('sent', found.jid, null, stamp(), item.id);
       } catch (e) {
         setItem.run('failed', null, e.message, null, item.id);
@@ -332,6 +360,8 @@ app.get('/api/campaigns', auth, (req, res) => {
 });
 app.post('/api/campaigns', auth, (req, res) => {
   const message = String(req.body?.message || '').trim();
+  let image = null;
+  try { image = cleanImage(req.body?.image); } catch (e) { return res.status(400).json({ error: e.message }); }
   const raw = Array.isArray(req.body?.numbers) ? req.body.numbers : [];
   if (req.body?.consent !== true) return res.status(400).json({ error: 'Confirma que todos los números aceptaron recibir estos mensajes' });
   if (!message || message.length > 1000) return res.status(400).json({ error: 'El mensaje debe tener entre 1 y 1000 caracteres' });
@@ -347,7 +377,7 @@ app.post('/api/campaigns', auth, (req, res) => {
   const { remaining } = quota();
   if (sendable > remaining) return res.status(400).json({ error: `Hoy solo puedes enviar ${remaining} mensajes más (límite diario ${DAILY_LIMIT})` });
   const id = db.transaction(() => {
-    const { lastInsertRowid } = db.prepare('INSERT INTO campaigns(message) VALUES(?)').run(message);
+    const { lastInsertRowid } = db.prepare('INSERT INTO campaigns(message,image_mime,image_data) VALUES(?,?,?)').run(message, image?.mime ?? null, image?.data ?? null);
     const insertItem = db.prepare('INSERT INTO campaign_items(campaign_id, number, status) VALUES(?,?,?)');
     for (const n of valid) insertItem.run(lastInsertRowid, n, optedOut.includes(n) ? 'optout' : 'queued');
     return Number(lastInsertRowid);
@@ -480,14 +510,33 @@ async function deliverReminder(c) {
   const [found] = await sock.onWhatsApp(`${number}@s.whatsapp.net`);
   if (!found?.exists) return 'not_on_whatsapp';
   if (isOptedOut.get(found.jid)) return 'optout';
-  const text = fillTemplate(reminderTemplate(), c, daysUntil(c.end_date));
-  await sock.sendMessage(found.jid, { text });
+  const days = daysUntil(c.end_date);
+  const text = fillTemplate(reminderTemplate(), c, days);
+  const img = reminderImage(days < 0 ? 'expired' : 'soon');
+  await sock.sendMessage(found.jid, img
+    ? { image: Buffer.from(img.data, 'base64'), caption: text }
+    : { text });
   ensureChat.run(found.jid, c.name);
-  insertMessage.run(found.jid, 'assistant', `[RECORDATORIO] ${text}`);
+  insertMessage.run(found.jid, 'assistant', `[RECORDATORIO]${img ? ' [imagen]' : ''} ${text}`);
   logReminder.run(c.id);
   markReminded.run(c.end_date, c.id);
   return 'sent';
 }
+// Imágenes opcionales (JPG, PNG o WEBP de hasta 2 MB), guardadas en base64.
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+function cleanImage(img) {
+  if (!img) return null;
+  if (!IMAGE_TYPES.includes(img.mime) || typeof img.data !== 'string' || !img.data) {
+    throw new Error('Imagen no válida: usa JPG, PNG o WEBP');
+  }
+  if (Buffer.byteLength(img.data, 'base64') > MAX_IMAGE_BYTES) throw new Error('La imagen pasa de 2 MB');
+  return { mime: img.mime, data: img.data };
+}
+const reminderImage = kind => {
+  const row = getSetting.get(`reminder_img_${kind}`);
+  return row ? JSON.parse(row.value) : null;
+};
 let remindersRunning = false;
 // Un aviso por ciclo de vencimiento: desde N días antes hasta 3 días después, solo a clientes autorizados.
 async function runDueReminders() {
