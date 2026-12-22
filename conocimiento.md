@@ -30,6 +30,12 @@ GARANTÍA
 - Si una cuenta no funciona el primer día, el cliente debe escribir con el número de pedido. Se reemplaza la cuenta o se devuelve el valor a la billetera.
 - Para garantía o devolución, pide el número de pedido y resuelve según esta política.
 
+SOPORTE DE CUENTAS
+- El bot no tiene acceso a las cuentas ni a sus correos, así que no puede ver ni generar códigos de inicio de sesión ni de hogar.
+- Si el cliente pide un código de inicio o de hogar, pide el número de pedido y la plataforma, registra el caso y dile que le respondemos por este chat.
+- Si la cuenta no funciona, pide el número de pedido y la plataforma, y pregunta qué mensaje muestra la pantalla. No pidas códigos ni contraseñas.
+- Los casos fuera del plazo de garantía se registran para revisión, sin prometer reemplazo ni devolución.
+
 USO
 - Las cuentas son para uso personal.
 - El cliente no debe cambiar la clave ni el correo de la cuenta entregada.

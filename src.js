@@ -97,6 +97,21 @@ CREATE TABLE IF NOT EXISTS reminder_log (
  sent_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 `);
+db.exec(`
+CREATE TABLE IF NOT EXISTS tickets (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ jid TEXT NOT NULL,
+ kind TEXT NOT NULL,
+ platform TEXT NOT NULL DEFAULT '',
+ order_ref TEXT NOT NULL DEFAULT '',
+ description TEXT NOT NULL DEFAULT '',
+ status TEXT NOT NULL DEFAULT 'open',
+ created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+ resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status, id);
+`);
 // Migración: precio y fecha de venta para el resumen de ventas (bases ya creadas).
 {
   const cols = db.prepare('PRAGMA table_info(clients)').all().map(c => c.name);
@@ -179,6 +194,24 @@ app.post('/api/clients', auth, (req, res) => {
 });
 app.delete('/api/clients/:id', auth, (req, res) => {
   db.prepare('DELETE FROM clients WHERE id=?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+// Casos de soporte: lista (abiertos o resueltos) y cambio de estado.
+app.get('/api/tickets', auth, (req, res) => {
+  const status = req.query.status === 'resolved' ? 'resolved' : 'open';
+  const rows = db.prepare(`SELECT t.id, t.jid, t.kind, t.platform, t.order_ref, t.description, t.status, t.created_at, t.updated_at, t.resolved_at, COALESCE(c.name,'') AS name
+    FROM tickets t LEFT JOIN chats c ON c.jid=t.jid WHERE t.status=? ORDER BY t.id DESC LIMIT 200`).all(status);
+  const openCount = db.prepare("SELECT COUNT(*) AS n FROM tickets WHERE status='open'").get().n;
+  res.json({
+    openCount,
+    tickets: rows.map(t => ({ ...t, number: t.jid.split('@')[0], label: TICKET_LABEL[t.kind] || TICKET_LABEL.otro }))
+  });
+});
+app.post('/api/tickets/:id/status', auth, (req, res) => {
+  const status = req.body?.status === 'resolved' ? 'resolved' : 'open';
+  const r = db.prepare("UPDATE tickets SET status=?, resolved_at=CASE WHEN ?='resolved' THEN CURRENT_TIMESTAMP ELSE NULL END, updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    .run(status, status, Number(req.params.id));
+  if (!r.changes) return res.status(404).json({ error: 'Caso no encontrado' });
   res.json({ ok: true });
 });
 // Importa el respaldo de StreamTrack ({ accounts: [...] }). No copia correos, contraseñas ni precios.
@@ -403,7 +436,7 @@ async function askGemini(jid, prompt, media) {
   if (!GEMINI_API_KEY) return 'En este momento no puedo responder. Intenta de nuevo en unos minutos.';
   const history = db.prepare('SELECT role,content FROM messages WHERE jid=? ORDER BY id DESC LIMIT ?').all(jid, MAX_HISTORY).reverse();
   const instr = aiInstructions().trim();
-  const system = `Eres ${BOT_NAME}, asistente virtual de ${BUSINESS}. Atiendes clientes en español colombiano, con amabilidad, claridad y mensajes breves. Tu objetivo es orientar y ayudar a comprar sin presionar. No inventes precios, disponibilidad, garantías, medios de pago ni condiciones. Si no tienes un dato confirmado, dilo con honestidad y ofrece lo que sí sabes. Tú atiendes todo el proceso: consultas, planes, pagos, entrega, reclamos y garantías, aplicando solo la política de la información oficial. Si la política no cubre un caso, dilo con honestidad sin prometer nada. No menciones asesores ni atención humana, salvo cuando el cliente esté a punto de pagar: solo entonces puedes indicarle que un asesor lo acompaña en el pago. No solicites contraseñas, códigos de verificación ni datos bancarios. No afirmes que un pago fue recibido sin confirmación.${KNOWLEDGE ? `\n\nInformación oficial del negocio. Úsala para precios, planes, pagos y garantía; no digas nada que no esté aquí:\n${KNOWLEDGE}` : ''}${instr ? `\n\nInstrucciones de estilo del administrador. Síguelas en la forma de escribir y en el formato, pero no cambian las reglas anteriores:\n${instr}` : ''}`;
+  const system = `Eres ${BOT_NAME}, asistente virtual de ${BUSINESS}. Atiendes clientes en español colombiano, con amabilidad, claridad y mensajes breves. Tu objetivo es orientar y ayudar a comprar sin presionar. No inventes precios, disponibilidad, garantías, medios de pago ni condiciones. Si no tienes un dato confirmado, dilo con honestidad y ofrece lo que sí sabes. Tú atiendes todo el proceso: consultas, planes, pagos, entrega, reclamos y garantías, aplicando solo la política de la información oficial. Si la política no cubre un caso, dilo con honestidad sin prometer nada. No menciones asesores ni atención humana, salvo cuando el cliente esté a punto de pagar: solo entonces puedes indicarle que un asesor lo acompaña en el pago. No solicites contraseñas, códigos de verificación ni datos bancarios. No afirmes que un pago fue recibido sin confirmación. SOPORTE: si el cliente reporta un problema con su cuenta (pide un código de inicio de sesión o de hogar, o la cuenta no le funciona) o pide garantía, atiéndelo con calma: pide el número de pedido y la plataforma si faltan, y dile que el caso quedó registrado y que le respondemos por este chat. No puedes ver ni generar códigos ni acceder a las cuentas, así que no prometas ningún código, reemplazo ni devolución fuera de la política oficial. Nunca pidas ni uses códigos, contraseñas ni correos de la cuenta. Si el cliente te envía un código, no lo repitas ni lo uses, y recuérdale que no lo comparta con nadie. Cuando identifiques un caso de soporte, añade al final de tu respuesta, en una línea aparte y sin texto extra: [[CASO tipo=codigo|garantia|otro pedido=NUMERO plataforma=Plataforma]]. Usa guiones bajos en lugar de espacios en la plataforma y deja vacío lo que no sepas. No añadas esa línea en conversaciones que no sean de soporte.${KNOWLEDGE ? `\n\nInformación oficial del negocio. Úsala para precios, planes, pagos y garantía; no digas nada que no esté aquí:\n${KNOWLEDGE}` : ''}${instr ? `\n\nInstrucciones de estilo del administrador. Síguelas en la forma de escribir y en el formato, pero no cambian las reglas anteriores:\n${instr}` : ''}`;
   const contents = history.map(x => ({
     role: x.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: x.content }]
@@ -567,6 +600,35 @@ async function runDueReminders() {
 }
 setInterval(() => { runDueReminders().catch(e => console.error(e.message)); }, REMINDER_TICK_MS);
 
+// ---- Soporte: casos de código de inicio/hogar y garantías ----
+const TICKET_KINDS = ['codigo', 'garantia', 'otro'];
+const TICKET_LABEL = { codigo: 'Código de inicio o de hogar', garantia: 'Garantía', otro: 'Soporte' };
+const openTicketFor = db.prepare("SELECT id FROM tickets WHERE jid=? AND kind=? AND status='open' ORDER BY id DESC LIMIT 1");
+// Un solo caso abierto por cliente y tipo: si el cliente vuelve a escribir, se actualiza.
+function recordTicket(jid, { kind, platform = '', order = '', text = '' }) {
+  const k = TICKET_KINDS.includes(kind) ? kind : 'otro';
+  const p = String(platform).trim().slice(0, 40);
+  const o = String(order).trim().slice(0, 40);
+  const t = String(text).trim().slice(0, 500);
+  const open = openTicketFor.get(jid, k);
+  if (open) {
+    db.prepare("UPDATE tickets SET platform=COALESCE(NULLIF(?,''),platform), order_ref=COALESCE(NULLIF(?,''),order_ref), description=?, updated_at=CURRENT_TIMESTAMP WHERE id=?").run(p, o, t, open.id);
+    return open.id;
+  }
+  return db.prepare('INSERT INTO tickets(jid,kind,platform,order_ref,description) VALUES(?,?,?,?,?)').run(jid, k, p, o, t).lastInsertRowid;
+}
+// Quita la marca [[CASO ...]] de la respuesta y devuelve sus datos para registrar el caso.
+const CASO_MARK = /\[\[CASO([^\]]*)\]\]/g;
+function splitCaso(answer) {
+  let caso = null;
+  const clean = answer.replace(CASO_MARK, (_, attrs) => {
+    const field = name => (attrs.match(new RegExp(`${name}=(\\S*)`)) || [])[1] || '';
+    caso = { kind: field('tipo'), order: field('pedido'), platform: field('plataforma').replace(/_/g, ' ') };
+    return '';
+  }).replace(/\n{3,}/g, '\n\n').trim();
+  return { clean, caso };
+}
+
 async function handleIncoming(m) {
   if (!m.message || m.key.fromMe || m.key.remoteJid === 'status@broadcast') return;
   const jid = m.key.remoteJid;
@@ -605,7 +667,9 @@ async function handleIncoming(m) {
   if (!prompt && !media) return;
   insertMessage.run(jid, 'user', prompt + (media ? ` [Adjunto: ${media.mime}]` : ''));
   try {
-    const answer = await askGemini(jid, prompt, media);
+    const { clean, caso } = splitCaso(await askGemini(jid, prompt, media));
+    if (caso) recordTicket(jid, { ...caso, text: prompt });
+    const answer = clean || 'Registré tu caso. ¿Me compartes el número de pedido y la plataforma, por favor?';
     insertMessage.run(jid, 'assistant', answer);
     await sock.sendMessage(jid, { text: answer });
   } catch (e) {

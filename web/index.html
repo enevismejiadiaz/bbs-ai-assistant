@@ -268,6 +268,9 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
 @media (max-width:1099px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.home-grid{grid-template-columns:1fr}}
 @media (max-width:759px){.hero-side{align-items:flex-start}.img-slots{grid-template-columns:1fr}}
 
+/* Soporte */
+.ticket-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.ticket-text{margin:0;font-size:14px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
 /* Tablet */
 @media (max-width:1099px){
   .chats-view.active{grid-template-columns:280px minmax(0,1fr)}
@@ -320,6 +323,7 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
     <button class="nav-btn" data-nav="chats"><span data-icon="chat"></span><span>Chats</span></button>
     <button class="nav-btn" data-nav="clients"><span data-icon="users"></span><span>Clientes</span></button>
     <button class="nav-btn" data-nav="campaigns"><span data-icon="megaphone"></span><span>Campañas</span></button>
+    <button class="nav-btn desk-only" data-nav="support"><span data-icon="life"></span><span>Soporte</span></button>
     <button class="nav-btn desk-only" data-nav="settings"><span data-icon="settings"></span><span>Ajustes</span></button>
     <div class="spacer"></div>
     <button id="logout" class="nav-btn desk-only"><span data-icon="logout"></span><span>Salir</span></button>
@@ -430,6 +434,21 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
     </section>
 
     <!-- Clientes -->
+    <section id="view-support" class="view">
+      <div class="home">
+        <section class="card panel-card">
+          <div class="panel-head">
+            <h3>Casos de soporte</h3>
+            <div class="filters" id="ticketFilters" style="margin:0">
+              <button class="chip on" data-tf="open" type="button">Abiertos</button>
+              <button class="chip" data-tf="resolved" type="button">Resueltos</button>
+            </div>
+          </div>
+          <div id="ticketList" class="ticket-list"></div>
+        </section>
+      </div>
+    </section>
+
     <section id="view-clients" class="view">
       <section class="card dash">
         <div class="dash-hero">
@@ -561,6 +580,9 @@ const ICONS={
   calendar:['M4 5h16v15H4z','M4 10h16','M8 3v4','M16 3v4'],
   sparkle:['M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z'],
   check:['M5 12.5l4.5 4.5L19 7.5'],
+  life:['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z','M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z','M4.9 4.9l3.6 3.6','M15.5 15.5l3.6 3.6','M19.1 4.9l-3.6 3.6','M8.5 15.5l-3.6 3.6'],
+  key:['M15 7a4 4 0 1 1-3.5 5.9L4 19v2h3v-2h2v-2h2l2.5-2.5A4 4 0 0 1 15 7z'],
+  shield:['M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z','M9 12l2 2 4-4'],
 };
 const icon=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${(ICONS[n]||[]).map(d=>`<path d="${d}"/>`).join('')}</svg>`;
 function paintIcons(root=document){root.querySelectorAll('[data-icon]').forEach(el=>{if(!el.firstChild)el.innerHTML=icon(el.dataset.icon)})}
@@ -579,7 +601,7 @@ const fmtTime=s=>{if(!s)return '';const d=new Date(String(s).replace(' ','T')+'Z
 
 async function api(url,opts={}){const r=await fetch(endpoint(url),{...opts,headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,...opts.headers}});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Error');return r.json()}
 
-const VIEW_TITLES={home:'Inicio',chats:'Chats',clients:'Clientes',campaigns:'Campañas',settings:'Ajustes'};
+const VIEW_TITLES={home:'Inicio',chats:'Chats',clients:'Clientes',campaigns:'Campañas',support:'Soporte',settings:'Ajustes'};
 function showView(name){
   if(!VIEW_TITLES[name])name='chats';
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));
@@ -587,6 +609,7 @@ function showView(name){
   $('viewTitle').textContent=VIEW_TITLES[name];
   localStorage.setItem('bbs_view',name);
   if(name==='settings')loadSettings().catch(()=>{});
+  if(name==='support')loadTickets().catch(()=>{});
 }
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>showView(b.dataset.nav));
 
@@ -608,6 +631,7 @@ async function refresh(){try{
   if(selected)await loadMessages();
   await loadCampaigns().catch(()=>{});
   await loadClients().catch(()=>{});
+  await loadTickets().catch(()=>{});
   renderHome();
 }catch(e){if(e.message.includes('autorizado')){localStorage.removeItem('bbs_token');location.reload()}}}
 
@@ -911,6 +935,9 @@ function renderHome(){
   const expired=clients.filter(c=>c.status==='expired').length;
   const due=clients.filter(c=>c.status!=='active').sort((a,b)=>a.days-b.days).slice(0,6);
   const recent=chats.slice(0,5);
+  const ticketRows=openTickets.slice(0,3).map(t=>`<div class="row-item" data-go="support">
+    <span class="kpi-ico">${icon(t.kind==='garantia'?'shield':'key')}</span>
+    <div class="chat-body"><div class="chat-name">${esc(t.name||'+'+t.number)}</div><div class="chat-snippet">${esc(t.label)}${t.platform?' · '+esc(t.platform):''}</div></div></div>`).join('');
   const today=new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
   const kpi=(ic,val,lbl)=>`<div class="card kpi"><span class="kpi-ico">${icon(ic)}</span><div class="kpi-val">${val}</div><div class="kpi-lbl">${lbl}</div></div>`;
   const dueRows=due.map(c=>{const [label,cls]=CLIENT_STATUS[c.status];return `<div class="row-item" data-go="clients">
@@ -955,6 +982,10 @@ function renderHome(){
         </div>
       </section>
       <section class="card panel-card">
+        <div class="panel-head"><h3>Soporte abierto</h3><button class="link-btn" data-go="support">${openTickets.length?openTickets.length+' caso(s)':'Ver todo'}</button></div>
+        ${ticketRows||'<p class="muted empty-note">No hay casos abiertos.</p>'}
+      </section>
+      <section class="card panel-card">
         <div class="panel-head"><h3>Conversaciones recientes</h3><button class="link-btn" data-go="chats">Abrir</button></div>
         ${chatRows||'<p class="muted empty-note">Aún no hay conversaciones.</p>'}
       </section>
@@ -971,7 +1002,51 @@ $('homeWrap').addEventListener('click',e=>{
   if(go==='campaign'){showView('campaigns');return}
   if(go==='newclient'){showView('clients');openClientForm(null);return}
   if(go==='clients'){showView('clients');return}
+  if(go==='support'){showView('support');return}
   if(go==='settings'){showView('settings');return}
+});
+
+// Soporte: casos que el bot registra (códigos de inicio o de hogar, garantías)
+let openTickets=[], ticketView=[], ticketFilter='open';
+async function loadTickets(){
+  const o=await api('/api/tickets?status=open');
+  openTickets=o.tickets;
+  const v=ticketFilter==='open'?o:await api('/api/tickets?status=resolved');
+  ticketView=v.tickets;
+  renderTickets();
+}
+function renderTickets(){
+  const html=ticketView.map(t=>{
+    const color=t.kind==='garantia'?'#0A84FF':t.kind==='codigo'?'#FF9F0A':'#A855F7';
+    const sub=[t.label,t.platform,t.order_ref?'Pedido '+t.order_ref:''].filter(Boolean).map(esc).join(' · ');
+    return `<article class="client ticket">
+      <div class="c-top">
+        <div class="c-avatar" style="background:${color}">${esc(initials(t.name||t.number))}</div>
+        <div class="c-main"><div class="c-name">${esc(t.name||'+'+t.number)}</div><div class="c-sub">${sub}</div></div>
+      </div>
+      <p class="ticket-text">${esc(t.description||'Sin detalle')}</p>
+      <div class="c-actions">
+        <button class="btn btn-ghost" data-tact="chat" data-jid="${encodeURIComponent(t.jid)}">Abrir chat</button>
+        <button class="btn" data-tact="${t.status==='open'?'resolve':'reopen'}" data-id="${t.id}">${t.status==='open'?'Resolver':'Reabrir'}</button>
+      </div>
+    </article>`;
+  }).join('');
+  $('ticketList').innerHTML=html||`<p class="muted empty-note">${ticketFilter==='open'?'No hay casos abiertos.':'Aún no hay casos resueltos.'}</p>`;
+}
+$('ticketFilters').addEventListener('click',e=>{
+  const b=e.target.closest('[data-tf]');if(!b)return;
+  ticketFilter=b.dataset.tf;
+  document.querySelectorAll('#ticketFilters .chip').forEach(c=>c.classList.toggle('on',c===b));
+  loadTickets().catch(()=>{});
+});
+$('ticketList').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-tact]');if(!b)return;
+  if(b.dataset.tact==='chat'){showView('chats');selectChat(decodeURIComponent(b.dataset.jid));return}
+  const status=b.dataset.tact==='resolve'?'resolved':'open';
+  try{
+    await api(`/api/tickets/${b.dataset.id}/status`,{method:'POST',body:JSON.stringify({status})});
+    await loadTickets();
+  }catch(err){alert(err.message)}
 });
 
 const CAMP_STATUS={done:'Terminada',running:'En curso',queued:'En cola'};
