@@ -97,6 +97,15 @@ CREATE TABLE IF NOT EXISTS reminder_log (
  sent_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 `);
+// Migración: precio y fecha de venta para el resumen de ventas (bases ya creadas).
+{
+  const cols = db.prepare('PRAGMA table_info(clients)').all().map(c => c.name);
+  if (!cols.includes('price')) db.exec('ALTER TABLE clients ADD COLUMN price INTEGER NOT NULL DEFAULT 0');
+  if (!cols.includes('start_date')) {
+    db.exec('ALTER TABLE clients ADD COLUMN start_date TEXT');
+    db.exec("UPDATE clients SET start_date = substr(created_at,1,10) WHERE start_date IS NULL");
+  }
+}
 const insertMessage = db.prepare('INSERT INTO messages(jid,role,content) VALUES(?,?,?)');
 const upsertChat = db.prepare(`INSERT INTO chats(jid,name,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
  ON CONFLICT(jid) DO UPDATE SET name=excluded.name,updated_at=CURRENT_TIMESTAMP`);
@@ -146,6 +155,7 @@ app.post('/api/login', (req, res) => {
   res.json({ ok: true, token: ADMIN_PASSWORD });
 });
 app.get('/api/clients', auth, (req, res) => res.json(getClients.all().map(clientRow)));
+app.get('/api/clients/stats', auth, (req, res) => res.json(salesStats()));
 app.post('/api/clients', auth, (req, res) => {
   const parsed = parseClient(req.body);
   if (parsed.error) return res.status(400).json({ error: parsed.error });
@@ -153,12 +163,12 @@ app.post('/api/clients', auth, (req, res) => {
   if (req.body?.id) {
     const id = Number(req.body.id);
     if (!getClient.get(id)) return res.status(404).json({ error: 'Cliente no encontrado' });
-    db.prepare('UPDATE clients SET name=?,number=?,platform=?,profile=?,end_date=?,notes=?,authorized=? WHERE id=?')
-      .run(v.name, v.number, v.platform, v.profile, v.end_date, v.notes, v.authorized, id);
+    db.prepare('UPDATE clients SET name=?,number=?,platform=?,profile=?,end_date=?,notes=?,authorized=?,price=?,start_date=? WHERE id=?')
+      .run(v.name, v.number, v.platform, v.profile, v.end_date, v.notes, v.authorized, v.price, v.start_date, id);
     return res.json({ ok: true, id });
   }
-  const { lastInsertRowid } = db.prepare('INSERT INTO clients(name,number,platform,profile,end_date,notes,authorized) VALUES(?,?,?,?,?,?,?)')
-    .run(v.name, v.number, v.platform, v.profile, v.end_date, v.notes, v.authorized);
+  const { lastInsertRowid } = db.prepare('INSERT INTO clients(name,number,platform,profile,end_date,notes,authorized,price,start_date) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run(v.name, v.number, v.platform, v.profile, v.end_date, v.notes, v.authorized, v.price, v.start_date);
   res.json({ ok: true, id: Number(lastInsertRowid) });
 });
 app.delete('/api/clients/:id', auth, (req, res) => {
@@ -172,15 +182,15 @@ app.post('/api/clients/import', auth, (req, res) => {
   if (!list.length) return res.status(400).json({ error: 'El archivo no tiene cuentas' });
   if (list.length > 2000) return res.status(400).json({ error: 'Máximo 2000 cuentas por archivo' });
   const exists = db.prepare('SELECT 1 FROM clients WHERE name=? AND number=? AND platform=? AND end_date=?');
-  const insert = db.prepare('INSERT INTO clients(name,number,platform,profile,end_date,notes,authorized) VALUES(?,?,?,?,?,?,0)');
+  const insert = db.prepare('INSERT INTO clients(name,number,platform,profile,end_date,notes,authorized,price,start_date) VALUES(?,?,?,?,?,?,0,?,?)');
   let added = 0, skipped = 0, invalid = 0;
   db.transaction(() => {
     for (const a of list) {
-      const parsed = parseClient({ name: a.clientName, number: a.phone, platform: a.platform, profile: a.profile, end_date: a.endDate, notes: a.notes });
+      const parsed = parseClient({ name: a.clientName, number: a.phone, platform: a.platform, profile: a.profile, end_date: a.endDate, notes: a.notes, price: a.price, start_date: a.startDate });
       if (parsed.error) { invalid++; continue; }
       const v = parsed.value;
       if (exists.get(v.name, v.number, v.platform, v.end_date)) { skipped++; continue; }
-      insert.run(v.name, v.number, v.platform, v.profile, v.end_date, v.notes);
+      insert.run(v.name, v.number, v.platform, v.profile, v.end_date, v.notes, v.price, v.start_date);
       added++;
     }
   })();
@@ -426,7 +436,33 @@ function parseClient(body) {
   if (!name) return { error: 'Escribe el nombre del cliente' };
   if (!number) return { error: 'Número inválido. Usa 10 dígitos (3xx…) o con código 57' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(end_date)) return { error: 'Fecha de vencimiento inválida' };
-  return { value: { name, number, platform, profile, end_date, notes, authorized } };
+  const price = Math.min(100000000, Math.max(0, Math.round(Number(body?.price) || 0)));
+  const start_date = String(body?.start_date || bogotaToday().date);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start_date)) return { error: 'Fecha de venta inválida' };
+  return { value: { name, number, platform, profile, end_date, notes, authorized, price, start_date } };
+}
+const sumPrice = rows => rows.reduce((s, c) => s + (c.price || 0), 0);
+const pad2 = n => String(n).padStart(2, '0');
+// Ventas = precio de los clientes registrados con esa fecha de venta (hora de Bogotá).
+function salesStats() {
+  const [ty, tm] = bogotaToday().date.split('-').map(Number);
+  const monthAt = offset => { const d = new Date(Date.UTC(ty, tm - 1 + offset, 1)); return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`; };
+  const all = getClients.all();
+  const inMonth = (c, key) => (c.start_date || '').slice(0, 7) === key;
+  const thisMonth = monthAt(0);
+  const monthRows = all.filter(c => inMonth(c, thisMonth));
+  const upcoming = all.filter(c => { const d = daysUntil(c.end_date); return d >= 0 && d <= 30; });
+  const series = [5, 4, 3, 2, 1, 0].map(i => { const key = monthAt(-i); return { month: key, total: sumPrice(all.filter(c => inMonth(c, key))) }; });
+  const byPlatform = new Map();
+  for (const c of all) byPlatform.set(c.platform, (byPlatform.get(c.platform) || 0) + (c.price || 0));
+  return {
+    month: thisMonth,
+    monthTotal: sumPrice(monthRows), monthCount: monthRows.length,
+    upcomingTotal: sumPrice(upcoming), upcomingCount: upcoming.length,
+    total: sumPrice(all), count: all.length,
+    series,
+    platforms: [...byPlatform].map(([platform, total]) => ({ platform, total })).sort((a, b) => b.total - a.total),
+  };
 }
 // Reemplazos con función para que "$" en un nombre no se interprete como patrón.
 function fillTemplate(template, c, days) {

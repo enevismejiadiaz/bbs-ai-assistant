@@ -165,6 +165,51 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
 .chip.auth{color:var(--green);background:rgba(48,209,88,.14)}
 .chip.noauth{color:var(--muted);background:rgba(255,255,255,.06)}
 
+/* Clientes: resumen de ventas y tarjetas */
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fl{margin:0 0 4px 4px}
+.dash{padding:20px;background:linear-gradient(145deg,rgba(182,255,53,.13),rgba(10,132,255,.06) 55%,rgba(30,30,32,.72))}
+.dash-hero{display:flex;flex-direction:column;gap:14px}
+.dash-big{font-size:36px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:4px 0 2px}
+.dash-side{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mini-stat{background:rgba(0,0,0,.28);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.mini-stat strong{font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-stat .muted{font-size:12px}
+.dash-label{margin:20px 0 8px}
+.dash-chart{display:flex;gap:10px;height:170px}
+.bar-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+.bar-area{flex:1;width:100%;display:flex;align-items:flex-end;justify-content:center}
+.bar{width:100%;max-width:38px;min-height:0;border-radius:10px 10px 4px 4px;background:linear-gradient(180deg,rgba(182,255,53,.95),rgba(182,255,53,.22));transition:height .5s var(--ease)}
+.bar-col.current .bar{background:linear-gradient(180deg,#fff,var(--accent));box-shadow:0 0 18px rgba(182,255,53,.35)}
+.bar-val{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;min-height:14px}
+.bar-label{font-size:12px;color:var(--muted);text-transform:capitalize}
+.dash-platforms{display:flex;flex-direction:column;gap:10px}
+.pl-row{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+.pl-row>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-track{height:8px;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden}
+.pl-fill{height:100%;border-radius:8px;transition:width .5s var(--ease)}
+.clients-head{display:flex;flex-direction:column;gap:12px;margin-bottom:10px}
+.clients-head .row-actions{justify-content:flex-start}
+.client-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;margin-top:14px}
+.client{background:rgba(255,255,255,.045);border:1px solid var(--stroke);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.c-top{display:flex;align-items:center;gap:12px;min-width:0}
+.c-avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:15px;color:#fff;flex:none}
+.c-main{min-width:0;flex:1}
+.c-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-sub{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status{font-size:12px;font-weight:600;padding:4px 10px;border-radius:980px;white-space:nowrap;flex:none}
+.status.expired{color:var(--red);background:rgba(255,69,58,.14)}
+.status.soon{color:var(--amber);background:rgba(255,214,10,.14)}
+.status.active{color:var(--green);background:rgba(48,209,88,.14)}
+.c-meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
+.c-meta b{color:var(--text);font-weight:600}
+.c-meta .ok{color:var(--green)}
+.c-meta .no{color:var(--faint)}
+.c-actions{display:flex;gap:8px}
+.c-actions .btn{flex:1;padding:9px 12px}
+.danger{color:var(--red)}
+@media (max-width:759px){.dash-big{font-size:32px}.pl-row{grid-template-columns:84px minmax(0,1fr) auto}}
+
 /* Tablet */
 @media (max-width:1099px){
   .chats-view.active{grid-template-columns:280px minmax(0,1fr)}
@@ -317,9 +362,27 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
 
     <!-- Clientes -->
     <section id="view-clients" class="view">
-      <section class="card campaign">
-        <div class="pane-head" style="margin-bottom:6px">
-          <div style="display:flex;align-items:center;gap:10px"><span data-icon="users" style="color:var(--accent)"></span><h3>Clientes y vencimientos</h3></div>
+      <section class="card dash">
+        <div class="dash-hero">
+          <div>
+            <div class="eyebrow">Ventas de este mes</div>
+            <div id="dMonth" class="dash-big">$0</div>
+            <div id="dMonthSub" class="muted"></div>
+          </div>
+          <div class="dash-side">
+            <div class="mini-stat"><span class="eyebrow">Por renovar (30 días)</span><strong id="dUpcoming">$0</strong><span id="dUpcomingSub" class="muted"></span></div>
+            <div class="mini-stat"><span class="eyebrow">Total registrado</span><strong id="dTotal">$0</strong><span id="dTotalSub" class="muted"></span></div>
+          </div>
+        </div>
+        <div class="dash-label eyebrow">Últimos 6 meses</div>
+        <div class="dash-chart" id="dSeries"></div>
+        <div class="dash-label eyebrow">Por plataforma</div>
+        <div class="dash-platforms" id="dPlatforms"></div>
+      </section>
+
+      <section class="card campaign" style="margin-top:14px">
+        <div class="clients-head">
+          <div style="display:flex;align-items:center;gap:10px"><span data-icon="users" style="color:var(--accent)"></span><h3>Clientes</h3></div>
           <div class="row-actions">
             <label class="file-btn"><span>Importar StreamTrack</span><input id="stFile" type="file" accept=".json,application/json"></label>
             <button id="newClientBtn" class="btn" type="button">Nuevo cliente</button>
@@ -336,9 +399,13 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
           <div class="eyebrow" id="clientFormTitle">Nuevo cliente</div>
           <input id="cName" class="field" placeholder="Nombre del cliente" maxlength="80" required>
           <input id="cNumber" class="field" type="tel" inputmode="numeric" placeholder="WhatsApp, ej. 3001234567" required>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div class="grid2">
             <select id="cPlatform" class="field"><option>Netflix</option><option>Disney+</option><option>Max</option><option>Prime Video</option><option>Spotify</option><option>YouTube Premium</option><option>Crunchyroll</option><option>IPTV / Magis</option><option>Otro</option></select>
-            <input id="cEnd" class="field" type="date" required>
+            <input id="cPrice" class="field" type="number" min="0" step="500" inputmode="numeric" placeholder="Precio COP">
+          </div>
+          <div class="grid2">
+            <div><div class="eyebrow fl">Fecha de venta</div><input id="cStart" class="field" type="date"></div>
+            <div><div class="eyebrow fl">Vence</div><input id="cEnd" class="field" type="date" required></div>
           </div>
           <input id="cProfile" class="field" placeholder="Perfil o detalle (opcional)" maxlength="80">
           <input id="cNotes" class="field" placeholder="Notas (opcional)" maxlength="300">
@@ -349,7 +416,7 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
             <button class="btn" type="submit">Guardar</button>
           </div>
         </form>
-        <div id="clientList" class="camp-list"></div>
+        <div id="clientList" class="client-list"></div>
         <p id="clientMsg" class="muted" style="margin:10px 0 0;min-height:18px"></p>
       </section>
     </section>
@@ -572,23 +639,67 @@ $('resetReminder').onclick=()=>{$('remTemplate').value=defaultReminder;$('remSta
 
 // Clientes (datos de StreamTrack dentro del panel)
 let clients=[], clientFilter='all', editingId=null, lastClientsHtml='';
-const CLIENT_STATUS={expired:['Vencida','bad'],soon:['Por vencer','running'],active:['Activa','done']};
+const CLIENT_STATUS={expired:['Vencida','expired'],soon:['Por vencer','soon'],active:['Activa','active']};
+const PLAT_COLORS={'Netflix':'#E50914','Disney+':'#113CCF','Max':'#002BE7','Prime Video':'#00A8E1','Spotify':'#1DB954','YouTube Premium':'#FF0000','Crunchyroll':'#F47521','IPTV / Magis':'#00FF88','Otro':'#A855F7'};
+let stats=null;
 const setClientMsg=t=>{$('clientMsg').textContent=t};
 const todayPlus=n=>new Date(Date.now()+n*864e5).toLocaleDateString('en-CA');
-async function loadClients(){clients=await api('/api/clients');renderClients()}
+const fmtCOP=n=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(n||0);
+const fmtShort=n=>n>=1e6?(n/1e6).toFixed(1).replace('.0','')+' M':n>=1e3?Math.round(n/1e3)+' k':String(n||0);
+const fmtDate=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('es-CO',{day:'numeric',month:'short',year:'numeric'})};
+async function loadClients(){
+  clients=await api('/api/clients');
+  stats=await api('/api/clients/stats');
+  renderDash();renderClients();
+}
+function renderDash(){
+  if(!stats)return;
+  $('dMonth').textContent=fmtCOP(stats.monthTotal);
+  $('dMonthSub').textContent=`${stats.monthCount} cliente(s) registrado(s) este mes`;
+  $('dUpcoming').textContent=fmtCOP(stats.upcomingTotal);
+  $('dUpcomingSub').textContent=`${stats.upcomingCount} por vencer pronto`;
+  $('dTotal').textContent=fmtCOP(stats.total);
+  $('dTotalSub').textContent=`${stats.count} cliente(s) en total`;
+  const max=Math.max(1,...stats.series.map(x=>x.total));
+  $('dSeries').innerHTML=stats.series.map((x,i)=>{
+    const [y,m]=x.month.split('-').map(Number);
+    const label=new Date(y,m-1,1).toLocaleDateString('es-CO',{month:'short'}).replace('.','');
+    const h=x.total?Math.max(6,Math.round(x.total/max*100)):0;
+    return `<div class="bar-col ${i===stats.series.length-1?'current':''}" title="${label}: ${fmtCOP(x.total)}">
+      <span class="bar-val">${x.total?fmtShort(x.total):''}</span>
+      <div class="bar-area"><div class="bar" style="height:${h}%"></div></div>
+      <span class="bar-label">${label}</span></div>`;
+  }).join('');
+  const pmax=Math.max(1,...stats.platforms.map(p=>p.total));
+  $('dPlatforms').innerHTML=stats.platforms.length?stats.platforms.map(p=>`<div class="pl-row">
+    <span>${esc(p.platform)}</span>
+    <div class="pl-track"><div class="pl-fill" style="width:${Math.round(p.total/pmax*100)}%;background:${PLAT_COLORS[p.platform]||'#A855F7'}"></div></div>
+    <span class="muted">${fmtCOP(p.total)}</span></div>`).join(''):'<p class="muted">Aún no hay ventas registradas.</p>';
+}
 function renderClients(){
   const list=clients.filter(c=>clientFilter==='all'||(clientFilter==='noauth'?!c.authorized:c.status===clientFilter));
   const html=list.map(c=>{
     const [label,cls]=CLIENT_STATUS[c.status];
-    const auth=c.authorized?'<span class="chip auth">Autoriza avisos</span>':'<span class="chip noauth">Sin autorización</span>';
-    return `<div class="camp-row">
-    <div style="min-width:0"><div class="camp-preview">${esc(c.name)} <span class="muted">· ${esc(c.platform)}</span></div>
-    <div class="camp-counts">+${esc(c.number)} · vence ${esc(c.end_date)}${c.reminded?' · aviso enviado':''}</div></div>
-    <div class="row-actions"><span class="chip ${cls}">${label}</span>${auth}
-      <button class="btn btn-ghost mini" data-act="remind" data-id="${c.id}" ${c.authorized?'':'disabled'}>Avisar</button>
-      <button class="btn btn-ghost mini" data-act="edit" data-id="${c.id}">Editar</button>
-      <button class="btn btn-ghost mini" data-act="delete" data-id="${c.id}">Eliminar</button></div></div>`;
-  }).join('')||'<p class="muted" style="padding:6px 12px">No hay clientes en esta vista.</p>';
+    const color=PLAT_COLORS[c.platform]||'#A855F7';
+    return `<article class="client">
+      <div class="c-top">
+        <div class="c-avatar" style="background:${color}">${esc(initials(c.name))}</div>
+        <div class="c-main"><div class="c-name">${esc(c.name)}</div><div class="c-sub">${esc(c.platform)} · +${esc(c.number)}</div></div>
+        <span class="status ${cls}">${label}</span>
+      </div>
+      <div class="c-meta">
+        <span>Vence <b>${fmtDate(c.end_date)}</b></span>
+        <span>Precio <b>${fmtCOP(c.price)}</b></span>
+        <span class="${c.authorized?'ok':'no'}">${c.authorized?'Autoriza avisos':'Sin autorización'}</span>
+        ${c.reminded?'<span class="ok">Aviso enviado</span>':''}
+      </div>
+      <div class="c-actions">
+        <button class="btn mini" data-act="remind" data-id="${c.id}" ${c.authorized?'':'disabled'}>Avisar</button>
+        <button class="btn btn-ghost mini" data-act="edit" data-id="${c.id}">Editar</button>
+        <button class="btn btn-ghost mini danger" data-act="delete" data-id="${c.id}">Eliminar</button>
+      </div>
+    </article>`;
+  }).join('')||'<p class="muted" style="padding:6px 2px">No hay clientes en esta vista.</p>';
   if(html!==lastClientsHtml){lastClientsHtml=html;$('clientList').innerHTML=html}
 }
 $('clientFilters').addEventListener('click',e=>{
@@ -618,8 +729,10 @@ function openClientForm(c){
   $('cName').value=c?c.name:'';
   $('cNumber').value=c?c.number:'';
   $('cPlatform').value=c?c.platform:'Netflix';
-  $('cProfile').value=c?c.profile:'';
+  $('cPrice').value=c?c.price:'';
+  $('cStart').value=c?c.start_date:todayPlus(0);
   $('cEnd').value=c?c.end_date:todayPlus(30);
+  $('cProfile').value=c?c.profile:'';
   $('cNotes').value=c?c.notes:'';
   $('cAuth').checked=Boolean(c&&c.authorized);
   $('clientFormTitle').textContent=c?'Editar cliente':'Nuevo cliente';
@@ -635,7 +748,7 @@ $('cCancel').onclick=()=>$('clientForm').classList.add('hidden');
 $('clientForm').onsubmit=async e=>{
   e.preventDefault();const st=$('cStatus');st.textContent='Guardando…';
   try{
-    await api('/api/clients',{method:'POST',body:JSON.stringify({id:editingId,name:$('cName').value,number:$('cNumber').value,platform:$('cPlatform').value,profile:$('cProfile').value,end_date:$('cEnd').value,notes:$('cNotes').value,authorized:$('cAuth').checked})});
+    await api('/api/clients',{method:'POST',body:JSON.stringify({id:editingId,name:$('cName').value,number:$('cNumber').value,platform:$('cPlatform').value,price:$('cPrice').value,start_date:$('cStart').value,profile:$('cProfile').value,end_date:$('cEnd').value,notes:$('cNotes').value,authorized:$('cAuth').checked})});
     $('clientForm').classList.add('hidden');editingId=null;setClientMsg('Cliente guardado');
     await loadClients();
   }catch(err){st.textContent=err.message}
