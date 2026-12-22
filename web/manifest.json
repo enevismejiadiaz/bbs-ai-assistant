@@ -1,11 +1,16 @@
 {
-  "name": "BBS AI Assistant",
-  "short_name": "BBS AI",
+  "name": "BBS Cinemas · Panel",
+  "short_name": "BBS Cinemas",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#080b0a",
-  "theme_color": "#080b0a",
+  "background_color": "#050505",
+  "theme_color": "#050505",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
   ]
 }
