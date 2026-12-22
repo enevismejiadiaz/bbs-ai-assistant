@@ -32,7 +32,6 @@ const DELAY_MIN_S = Math.max(5, Number(process.env.BROADCAST_DELAY_MIN_S || 20))
 const DELAY_MAX_S = Math.max(DELAY_MIN_S, Number(process.env.BROADCAST_DELAY_MAX_S || 45));
 const OPTOUT_WORDS = ['STOP', 'BAJA', 'CANCELAR'];
 const OPTIN_WORDS = ['ALTA', 'ACTIVAR'];
-const CAMPAIGN_FOOTER = '\n\nSi no quieres seguir recibiendo estos mensajes, responde STOP.';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(AUTH_DIR, { recursive: true });
@@ -299,7 +298,7 @@ async function runCampaign(id) {
         const [found] = await sock.onWhatsApp(`${item.number}@s.whatsapp.net`);
         if (!found?.exists) { setItem.run('not_on_whatsapp', null, null, null, item.id); continue; }
         if (isOptedOut.get(found.jid)) { setItem.run('optout', found.jid, null, null, item.id); continue; }
-        await sock.sendMessage(found.jid, { text: campaign.message + CAMPAIGN_FOOTER });
+        await sock.sendMessage(found.jid, { text: campaign.message });
         ensureChat.run(found.jid, item.number);
         insertMessage.run(found.jid, 'assistant', `[CAMPAÑA] ${campaign.message}`);
         setItem.run('sent', found.jid, null, stamp(), item.id);
@@ -446,7 +445,7 @@ async function deliverReminder(c) {
   if (!found?.exists) return 'not_on_whatsapp';
   if (isOptedOut.get(found.jid)) return 'optout';
   const text = fillTemplate(reminderTemplate(), c, daysUntil(c.end_date));
-  await sock.sendMessage(found.jid, { text: text + CAMPAIGN_FOOTER });
+  await sock.sendMessage(found.jid, { text });
   ensureChat.run(found.jid, c.name);
   insertMessage.run(found.jid, 'assistant', `[RECORDATORIO] ${text}`);
   logReminder.run(c.id);
