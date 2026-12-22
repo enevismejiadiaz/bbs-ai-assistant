@@ -22,7 +22,9 @@
   --font:'Instrument Sans',-apple-system,BlinkMacSystemFont,"Helvetica Neue",Inter,system-ui,sans-serif;
   --display:'Unbounded',var(--font);
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+button:focus:not(:focus-visible){outline:none}
+@keyframes viewIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 var(--font);-webkit-font-smoothing:antialiased;overscroll-behavior:none;
   background-image:radial-gradient(1200px 700px at 85% -20%,rgba(57,255,20,.06),transparent 60%),radial-gradient(900px 600px at -10% 10%,rgba(10,132,255,.06),transparent 60%)}
@@ -41,12 +43,14 @@ h3{font-size:17px}
 /* Botones y campos */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:980px;padding:10px 18px;
   font-weight:600;font-size:15px;cursor:pointer;transition:transform .15s var(--ease),opacity .2s,background .2s;background:var(--accent);color:var(--accent-ink)}
-.btn:hover{opacity:.92}.btn:active{transform:scale(.97)}
+.btn:hover{opacity:.92}.btn:active{transform:scale(.97);filter:brightness(.92)}
 .btn-ghost{background:rgba(255,255,255,.08);color:var(--text)}
 .btn-ghost:hover{background:rgba(255,255,255,.13);opacity:1}
 .icon-btn{width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.08);color:var(--text);display:grid;place-items:center;cursor:pointer;flex:none;transition:transform .15s var(--ease),background .2s}
 .icon-btn:hover{background:rgba(255,255,255,.14)}.icon-btn:active{transform:scale(.92)}
-.icon-btn.send{background:var(--blue);color:#fff}
+.icon-btn.only-phone{display:none}
+.icon-btn.send{background:var(--accent);color:var(--accent-ink)}
+.top-right{display:flex;align-items:center;gap:8px}
 .field{width:100%;background:rgba(118,118,128,.22);border:1px solid transparent;border-radius:14px;padding:12px 16px;outline:none;transition:box-shadow .2s,background .2s;font-size:16px}
 .field::placeholder{color:var(--muted)}
 .field:focus{background:rgba(118,118,128,.3);box-shadow:0 0 0 3px rgba(57,255,20,.3)}
@@ -80,6 +84,8 @@ textarea.field{resize:vertical;min-height:90px}
 .nav-btn{display:flex;flex-direction:column;align-items:center;gap:4px;width:64px;padding:10px 0;border:0;border-radius:14px;background:transparent;color:var(--muted);font-size:11px;font-weight:600;cursor:pointer;transition:background .2s,color .2s}
 .nav-btn:hover{background:rgba(255,255,255,.05);color:var(--text)}
 .nav-btn.active{background:rgba(255,255,255,.09);color:var(--accent)}
+.nav-btn svg.i{transition:transform .3s var(--ease)}
+.nav-btn.active svg.i{transform:translateY(-1px) scale(1.1)}
 .rail .spacer{flex:1}
 .main{display:flex;flex-direction:column;min-width:0;height:100vh;overflow:hidden}
 .topbar{height:60px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 22px;border-bottom:1px solid var(--stroke);background:rgba(18,18,20,.72);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
@@ -93,7 +99,7 @@ textarea.field{resize:vertical;min-height:90px}
 
 /* Vistas */
 .view{display:none;flex:1;min-height:0;padding:18px 20px;overflow:auto}
-.view.active{display:flex;flex-direction:column}
+.view.active{display:flex;flex-direction:column;animation:viewIn .35s var(--ease)}
 #view-home.active{gap:14px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .stat{padding:18px 20px}
@@ -219,7 +225,7 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
 .c-actions{display:flex;gap:8px}
 .c-actions .btn{flex:1;padding:9px 12px}
 .danger{color:var(--red)}
-@media (max-width:759px){.crumb{display:none}.dash-big{font-size:32px}.pl-row{grid-template-columns:84px minmax(0,1fr) auto}}
+@media (max-width:759px){.crumb{display:none}.rail .desk-only{display:none}.icon-btn.only-phone{display:grid}#connectionText{display:none}.pill{padding:8px 10px}.dash-big{font-size:32px}.pl-row{grid-template-columns:84px minmax(0,1fr) auto}}
 
 /* Tablet */
 @media (max-width:1099px){
@@ -273,15 +279,19 @@ button.chip.on{background:var(--accent);color:var(--accent-ink)}
     <button class="nav-btn" data-nav="chats"><span data-icon="chat"></span><span>Chats</span></button>
     <button class="nav-btn" data-nav="clients"><span data-icon="users"></span><span>Clientes</span></button>
     <button class="nav-btn" data-nav="campaigns"><span data-icon="megaphone"></span><span>Campañas</span></button>
-    <button class="nav-btn" data-nav="settings"><span data-icon="settings"></span><span>Ajustes</span></button>
+    <button class="nav-btn desk-only" data-nav="settings"><span data-icon="settings"></span><span>Ajustes</span></button>
     <div class="spacer"></div>
-    <button id="logout" class="nav-btn"><span data-icon="logout"></span><span>Salir</span></button>
+    <button id="logout" class="nav-btn desk-only"><span data-icon="logout"></span><span>Salir</span></button>
   </nav>
 
   <div class="main">
     <header class="topbar">
       <div class="brand"><div class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V6zm4 1v10h2V7H7zm4 0v10h6V7h-6z"/></svg></div><span class="wordmark">BBS CINEMAS</span><span id="viewTitle" class="crumb">Chats</span></div>
-      <span id="connection" class="pill" data-state="disconnected"><span class="dot"></span><span id="connectionText">Verificando…</span></span>
+      <div class="top-right">
+        <span id="connection" class="pill" data-state="disconnected"><span class="dot"></span><span id="connectionText">Verificando…</span></span>
+        <button class="icon-btn only-phone" data-nav="settings" aria-label="Ajustes" data-icon="settings"></button>
+        <button id="logoutTop" class="icon-btn only-phone" aria-label="Salir" data-icon="logout"></button>
+      </div>
     </header>
 
     <!-- Inicio -->
@@ -521,7 +531,7 @@ document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>showView(b.data
 function showApp(){$('login').classList.add('hidden');$('app').classList.remove('hidden');showView(localStorage.getItem('bbs_view')||'chats');refresh();setInterval(refresh,4000)}
 $('loginBtn').onclick=async()=>{try{const x=await fetch(endpoint('/api/login'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('password').value})});const d=await x.json();if(!x.ok)throw Error(d.error);token=d.token;localStorage.setItem('bbs_token',token);showApp()}catch(e){$('loginError').textContent=e.message}};
 $('password').addEventListener('keydown',e=>{if(e.key==='Enter')$('loginBtn').click()});
-$('logout').onclick=()=>{localStorage.removeItem('bbs_token');location.reload()};
+['logout','logoutTop'].forEach(id=>$(id).onclick=()=>{localStorage.removeItem('bbs_token');location.reload()});
 
 const CONN={connected:'Conectado',qr:'Esperando QR',disconnected:'Desconectado'};
 async function refresh(){try{
