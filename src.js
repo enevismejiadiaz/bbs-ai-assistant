@@ -80,6 +80,23 @@ CREATE TABLE IF NOT EXISTS settings (
  key TEXT PRIMARY KEY,
  value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS clients (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ name TEXT NOT NULL,
+ number TEXT NOT NULL,
+ platform TEXT NOT NULL DEFAULT 'Otro',
+ profile TEXT NOT NULL DEFAULT '',
+ end_date TEXT NOT NULL,
+ notes TEXT NOT NULL DEFAULT '',
+ authorized INTEGER NOT NULL DEFAULT 0,
+ reminded_for TEXT,
+ created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS reminder_log (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ client_id INTEGER NOT NULL,
+ sent_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 `);
 const insertMessage = db.prepare('INSERT INTO messages(jid,role,content) VALUES(?,?,?)');
 const upsertChat = db.prepare(`INSERT INTO chats(jid,name,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
@@ -128,6 +145,74 @@ function auth(req, res, next) {
 app.post('/api/login', (req, res) => {
   if ((req.body?.password || '') !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Clave incorrecta' });
   res.json({ ok: true, token: ADMIN_PASSWORD });
+});
+app.get('/api/clients', auth, (req, res) => res.json(getClients.all().map(clientRow)));
+app.post('/api/clients', auth, (req, res) => {
+  const parsed = parseClient(req.body);
+  if (parsed.error) return res.status(400).json({ error: parsed.error });
+  const v = parsed.value;
+  if (req.body?.id) {
+    const id = Number(req.body.id);
+    if (!getClient.get(id)) return res.status(404).json({ error: 'Cliente no encontrado' });
+    db.prepare('UPDATE clients SET name=?,number=?,platform=?,profile=?,end_date=?,notes=?,authorized=? WHERE id=?')
+      .run(v.name, v.number, v.platform, v.profile, v.end_date, v.notes, v.authorized, id);
+    return res.json({ ok: true, id });
+  }
+  const { lastInsertRowid } = db.prepare('INSERT INTO clients(name,number,platform,profile,end_date,notes,authorized) VALUES(?,?,?,?,?,?,?)')
+    .run(v.name, v.number, v.platform, v.profile, v.end_date, v.notes, v.authorized);
+  res.json({ ok: true, id: Number(lastInsertRowid) });
+});
+app.delete('/api/clients/:id', auth, (req, res) => {
+  db.prepare('DELETE FROM clients WHERE id=?').run(Number(req.params.id));
+  res.json({ ok: true });
+});
+// Importa el respaldo de StreamTrack ({ accounts: [...] }). No copia correos, contraseñas ni precios.
+// Los clientes entran sin autorización: hay que marcarla a mano.
+app.post('/api/clients/import', auth, (req, res) => {
+  const list = Array.isArray(req.body?.accounts) ? req.body.accounts : [];
+  if (!list.length) return res.status(400).json({ error: 'El archivo no tiene cuentas' });
+  if (list.length > 2000) return res.status(400).json({ error: 'Máximo 2000 cuentas por archivo' });
+  const exists = db.prepare('SELECT 1 FROM clients WHERE name=? AND number=? AND platform=? AND end_date=?');
+  const insert = db.prepare('INSERT INTO clients(name,number,platform,profile,end_date,notes,authorized) VALUES(?,?,?,?,?,?,0)');
+  let added = 0, skipped = 0, invalid = 0;
+  db.transaction(() => {
+    for (const a of list) {
+      const parsed = parseClient({ name: a.clientName, number: a.phone, platform: a.platform, profile: a.profile, end_date: a.endDate, notes: a.notes });
+      if (parsed.error) { invalid++; continue; }
+      const v = parsed.value;
+      if (exists.get(v.name, v.number, v.platform, v.end_date)) { skipped++; continue; }
+      insert.run(v.name, v.number, v.platform, v.profile, v.end_date, v.notes);
+      added++;
+    }
+  })();
+  res.json({ ok: true, added, skipped, invalid });
+});
+app.post('/api/clients/:id/remind', auth, async (req, res) => {
+  const c = getClient.get(Number(req.params.id));
+  if (!c) return res.status(404).json({ error: 'Cliente no encontrado' });
+  if (!c.authorized) return res.status(409).json({ error: 'Este cliente no ha autorizado recordatorios' });
+  if (!sock || connection !== 'connected') return res.status(503).json({ error: 'WhatsApp no está conectado' });
+  if (quota().remaining <= 0) return res.status(429).json({ error: 'Llegaste al límite diario de envíos' });
+  try {
+    const status = await deliverReminder(c);
+    if (status === 'not_on_whatsapp') return res.status(422).json({ error: 'Ese número no tiene WhatsApp' });
+    if (status === 'optout') return res.status(409).json({ error: 'El cliente respondió STOP' });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+app.get('/api/reminders/settings', auth, (req, res) => {
+  res.json({ days: reminderDays(), template: reminderTemplate(), defaultTemplate: DEFAULT_REMINDER_TEMPLATE });
+});
+app.post('/api/reminders/settings', auth, (req, res) => {
+  const days = Math.round(Number(req.body?.days));
+  const template = String(req.body?.template ?? '').trim();
+  if (!Number.isFinite(days) || days < 1 || days > 30) return res.status(400).json({ error: 'Los días deben estar entre 1 y 30' });
+  if (!template || template.length > 1000) return res.status(400).json({ error: 'La plantilla debe tener entre 1 y 1000 caracteres' });
+  setSetting.run('reminder_days', String(days));
+  setSetting.run('reminder_template', template);
+  res.json({ ok: true, days, template });
 });
 app.get('/api/settings', auth, (req, res) => {
   res.json({ instructions: aiInstructions(), defaults: DEFAULT_INSTRUCTIONS });
@@ -192,7 +277,7 @@ let campaignRunning = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const randomDelayMs = () => (DELAY_MIN_S + Math.random() * (DELAY_MAX_S - DELAY_MIN_S)) * 1000;
 function quota() {
-  const used = sentLast24h.get().n;
+  const used = sentLast24h.get().n + reminderLast24h.get().n;
   return { limit: DAILY_LIMIT, used, remaining: Math.max(0, DAILY_LIMIT - used) };
 }
 function normalizeNumber(raw) {
@@ -303,6 +388,101 @@ async function askGemini(jid, prompt, media) {
   const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
   return text ? toWhatsApp(text) : 'No pude generar una respuesta. ¿Me lo escribes de nuevo, por favor?';
 }
+// ---- Clientes y recordatorios de vencimiento (datos de StreamTrack) ----
+const DEFAULT_REMINDER_TEMPLATE = 'Hola {cliente} 👋, te recordamos que tu cuenta de *{platform}* ({perfil}) vence el *{fecha}* ({estado}). ¿Deseas renovar por un mes más? 🎬✨';
+const REMINDER_PLATFORMS = ['Netflix', 'Disney+', 'Max', 'Prime Video', 'Spotify', 'YouTube Premium', 'Crunchyroll', 'IPTV / Magis', 'Otro'];
+const REMINDER_HOUR_START = 9;   // hora de Bogotá: nada antes de las 9 a. m.
+const REMINDER_HOUR_END = 20;    // ni después de las 8 p. m.
+const REMINDER_TICK_MS = 10 * 60 * 1000;
+const getClients = db.prepare('SELECT * FROM clients ORDER BY end_date, name');
+const getClient = db.prepare('SELECT * FROM clients WHERE id=?');
+const markReminded = db.prepare('UPDATE clients SET reminded_for=? WHERE id=?');
+const logReminder = db.prepare('INSERT INTO reminder_log(client_id) VALUES(?)');
+const reminderLast24h = db.prepare("SELECT COUNT(*) AS n FROM reminder_log WHERE sent_at >= datetime('now','-24 hours')");
+const reminderDays = () => Number(getSetting.get('reminder_days')?.value || 3);
+const reminderTemplate = () => getSetting.get('reminder_template')?.value || DEFAULT_REMINDER_TEMPLATE;
+function bogotaToday() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date()).map(p => [p.type, p.value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
+}
+function daysUntil(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const [ty, tm, td] = bogotaToday().date.split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86400000);
+}
+function clientRow(c) {
+  const days = daysUntil(c.end_date);
+  const status = days < 0 ? 'expired' : days <= reminderDays() ? 'soon' : 'active';
+  return { ...c, days, status, reminded: c.reminded_for === c.end_date };
+}
+function parseClient(body) {
+  const name = String(body?.name || '').trim().slice(0, 80);
+  const number = normalizeNumber(body?.number || body?.phone || '');
+  const platform = REMINDER_PLATFORMS.includes(body?.platform) ? body.platform : 'Otro';
+  const profile = String(body?.profile || '').trim().slice(0, 80);
+  const end_date = String(body?.end_date || '');
+  const notes = String(body?.notes || '').trim().slice(0, 300);
+  const authorized = body?.authorized ? 1 : 0;
+  if (!name) return { error: 'Escribe el nombre del cliente' };
+  if (!number) return { error: 'Número inválido. Usa 10 dígitos (3xx…) o con código 57' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(end_date)) return { error: 'Fecha de vencimiento inválida' };
+  return { value: { name, number, platform, profile, end_date, notes, authorized } };
+}
+// Reemplazos con función para que "$" en un nombre no se interprete como patrón.
+function fillTemplate(template, c, days) {
+  const estado = days < 0 ? `venció hace ${Math.abs(days)} día(s)` : days === 0 ? 'vence HOY' : `vence en ${days} día(s)`;
+  return template
+    .replace(/{cliente}/gi, () => c.name)
+    .replace(/{platform}|{plataforma}/gi, () => c.platform)
+    .replace(/{perfil}/gi, () => c.profile || 'Cuenta completa')
+    .replace(/{fecha}/gi, () => c.end_date)
+    .replace(/{estado}/gi, () => estado);
+}
+// Devuelve 'sent', 'not_on_whatsapp' u 'optout'. Lanza error si falla el envío.
+async function deliverReminder(c) {
+  const number = normalizeNumber(c.number);
+  const [found] = await sock.onWhatsApp(`${number}@s.whatsapp.net`);
+  if (!found?.exists) return 'not_on_whatsapp';
+  if (isOptedOut.get(found.jid)) return 'optout';
+  const text = fillTemplate(reminderTemplate(), c, daysUntil(c.end_date));
+  await sock.sendMessage(found.jid, { text: text + CAMPAIGN_FOOTER });
+  ensureChat.run(found.jid, c.name);
+  insertMessage.run(found.jid, 'assistant', `[RECORDATORIO] ${text}`);
+  logReminder.run(c.id);
+  markReminded.run(c.end_date, c.id);
+  return 'sent';
+}
+let remindersRunning = false;
+// Un aviso por ciclo de vencimiento: desde N días antes hasta 3 días después, solo a clientes autorizados.
+async function runDueReminders() {
+  if (remindersRunning || campaignRunning || connection !== 'connected' || !sock) return;
+  const hour = bogotaToday().hour;
+  if (hour < REMINDER_HOUR_START || hour >= REMINDER_HOUR_END) return;
+  const days = reminderDays();
+  const due = getClients.all().filter(c => c.authorized && c.reminded_for !== c.end_date
+    && daysUntil(c.end_date) <= days && daysUntil(c.end_date) >= -3);
+  if (!due.length) return;
+  remindersRunning = true;
+  try {
+    for (const c of due) {
+      const h = bogotaToday().hour;
+      if (h >= REMINDER_HOUR_END || connection !== 'connected' || quota().remaining <= 0) break;
+      try {
+        const status = await deliverReminder(c);
+        if (status !== 'sent') markReminded.run(c.end_date, c.id); // no reintentar números sin WhatsApp ni clientes que pidieron STOP
+      } catch (e) {
+        console.error('Recordatorio falló para cliente', c.id, e.message);
+        break; // se reintenta en el siguiente ciclo
+      }
+      await sleep(randomDelayMs());
+    }
+  } finally {
+    remindersRunning = false;
+  }
+}
+setInterval(() => { runDueReminders().catch(e => console.error(e.message)); }, REMINDER_TICK_MS);
+
 async function handleIncoming(m) {
   if (!m.message || m.key.fromMe || m.key.remoteJid === 'status@broadcast') return;
   const jid = m.key.remoteJid;

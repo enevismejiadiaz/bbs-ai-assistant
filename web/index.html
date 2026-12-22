@@ -153,6 +153,18 @@ textarea.field{resize:vertical;min-height:90px}
 .chip.running{color:var(--amber);background:rgba(255,214,10,.14)}
 .chip.queued{color:var(--blue);background:rgba(10,132,255,.14)}
 
+/* Clientes y recordatorios */
+.row-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.mini{padding:6px 12px;font-size:13px}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+button.chip{border:0;cursor:pointer;font:inherit;transition:background .2s,color .2s}
+button.chip:hover{background:rgba(255,255,255,.14)}
+button.chip.on{background:var(--accent);color:var(--accent-ink)}
+.chip.bad{color:var(--red);background:rgba(255,69,58,.14)}
+.chip.auth{color:var(--green);background:rgba(48,209,88,.14)}
+.chip.noauth{color:var(--muted);background:rgba(255,255,255,.06)}
+
 /* Tablet */
 @media (max-width:1099px){
   .chats-view.active{grid-template-columns:280px minmax(0,1fr)}
@@ -204,6 +216,7 @@ textarea.field{resize:vertical;min-height:90px}
     <div class="mark">B</div>
     <button class="nav-btn" data-nav="home"><span data-icon="home"></span><span>Inicio</span></button>
     <button class="nav-btn" data-nav="chats"><span data-icon="chat"></span><span>Chats</span></button>
+    <button class="nav-btn" data-nav="clients"><span data-icon="users"></span><span>Clientes</span></button>
     <button class="nav-btn" data-nav="campaigns"><span data-icon="megaphone"></span><span>Campañas</span></button>
     <button class="nav-btn" data-nav="settings"><span data-icon="settings"></span><span>Ajustes</span></button>
     <div class="spacer"></div>
@@ -288,6 +301,57 @@ textarea.field{resize:vertical;min-height:90px}
         </div>
         <p class="note">Los cambios aplican a los mensajes que responda el asistente desde ahora.</p>
       </section>
+      <section class="card campaign" style="margin-top:14px">
+        <div class="pane-head" style="margin-bottom:6px"><h3>Recordatorios de vencimiento</h3></div>
+        <p class="muted" style="margin:0 0 16px">Se envían entre 9 a. m. y 8 p. m. (hora de Colombia), solo a clientes que autorizaron. Usa {cliente}, {platform}, {perfil}, {fecha} y {estado}.</p>
+        <label class="eyebrow" style="display:block;margin-bottom:6px">Avisar cuántos días antes</label>
+        <input id="remDays" class="field" type="number" min="1" max="30" style="max-width:140px;margin-bottom:12px">
+        <textarea id="remTemplate" class="field" rows="5" maxlength="1000"></textarea>
+        <div class="row-actions" style="margin-top:12px;justify-content:flex-start">
+          <button id="saveReminders" class="btn" type="button">Guardar</button>
+          <button id="resetReminder" class="btn btn-ghost" type="button">Restaurar recomendada</button>
+          <span id="remStatus" class="muted"></span>
+        </div>
+      </section>
+    </section>
+
+    <!-- Clientes -->
+    <section id="view-clients" class="view">
+      <section class="card campaign">
+        <div class="pane-head" style="margin-bottom:6px">
+          <div style="display:flex;align-items:center;gap:10px"><span data-icon="users" style="color:var(--accent)"></span><h3>Clientes y vencimientos</h3></div>
+          <div class="row-actions">
+            <label class="file-btn"><span>Importar StreamTrack</span><input id="stFile" type="file" accept=".json,application/json"></label>
+            <button id="newClientBtn" class="btn" type="button">Nuevo cliente</button>
+          </div>
+        </div>
+        <p class="muted" style="margin:0 0 14px">Solo recibe avisos quien marcó que autoriza recordatorios. Cada vencimiento recibe un aviso como máximo, con la opción de STOP.</p>
+        <div class="filters" id="clientFilters">
+          <button class="chip on" data-cf="all" type="button">Todos</button>
+          <button class="chip" data-cf="soon" type="button">Por vencer</button>
+          <button class="chip" data-cf="expired" type="button">Vencidas</button>
+          <button class="chip" data-cf="noauth" type="button">Sin autorización</button>
+        </div>
+        <form id="clientForm" class="newchat hidden">
+          <div class="eyebrow" id="clientFormTitle">Nuevo cliente</div>
+          <input id="cName" class="field" placeholder="Nombre del cliente" maxlength="80" required>
+          <input id="cNumber" class="field" type="tel" inputmode="numeric" placeholder="WhatsApp, ej. 3001234567" required>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <select id="cPlatform" class="field"><option>Netflix</option><option>Disney+</option><option>Max</option><option>Prime Video</option><option>Spotify</option><option>YouTube Premium</option><option>Crunchyroll</option><option>IPTV / Magis</option><option>Otro</option></select>
+            <input id="cEnd" class="field" type="date" required>
+          </div>
+          <input id="cProfile" class="field" placeholder="Perfil o detalle (opcional)" maxlength="80">
+          <input id="cNotes" class="field" placeholder="Notas (opcional)" maxlength="300">
+          <label class="consent" style="margin:0"><span>El cliente autoriza recibir recordatorios de su vencimiento por WhatsApp.</span><span class="switch"><input id="cAuth" type="checkbox"><span class="track"></span></span></label>
+          <div class="row-actions" style="justify-content:flex-end">
+            <span id="cStatus" class="muted" style="flex:1"></span>
+            <button type="button" id="cCancel" class="btn btn-ghost">Cancelar</button>
+            <button class="btn" type="submit">Guardar</button>
+          </div>
+        </form>
+        <div id="clientList" class="camp-list"></div>
+        <p id="clientMsg" class="muted" style="margin:10px 0 0;min-height:18px"></p>
+      </section>
     </section>
 
     <!-- Campañas -->
@@ -344,6 +408,7 @@ const ICONS={
   upload:'<path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4.5 14.5v3.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5"/>',
   chev:'<path d="M15 5l-7 7 7 7"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 13.5A6.5 6.5 0 0 1 21.5 20"/>',
   settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   pause:'<rect x="7" y="5" width="3.5" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="3.5" height="14" rx="1.2" fill="currentColor"/>',
   play:'<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/>'
@@ -365,7 +430,7 @@ const fmtTime=s=>{if(!s)return '';const d=new Date(String(s).replace(' ','T')+'Z
 
 async function api(url,opts={}){const r=await fetch(endpoint(url),{...opts,headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,...opts.headers}});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Error');return r.json()}
 
-const VIEW_TITLES={home:'Inicio',chats:'Chats',campaigns:'Campañas',settings:'Ajustes'};
+const VIEW_TITLES={home:'Inicio',chats:'Chats',clients:'Clientes',campaigns:'Campañas',settings:'Ajustes'};
 function showView(name){
   if(!VIEW_TITLES[name])name='chats';
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));
@@ -395,6 +460,7 @@ async function refresh(){try{
   renderChats();
   if(selected)await loadMessages();
   await loadCampaigns().catch(()=>{});
+  await loadClients().catch(()=>{});
 }catch(e){if(e.message.includes('autorizado')){localStorage.removeItem('bbs_token');location.reload()}}}
 
 /* La lista solo se redibuja si cambió algo: así no se pierden clics ni el scroll */
@@ -479,6 +545,7 @@ async function loadSettings(){
   defaultInstructions=s.defaults;
   $('aiInstructions').value=s.instructions;
   $('instrStatus').textContent='';
+  loadReminderSettings().catch(()=>{});
 }
 $('saveInstructions').onclick=async()=>{
   const status=$('instrStatus');status.textContent='Guardando…';
@@ -486,6 +553,104 @@ $('saveInstructions').onclick=async()=>{
   catch(e){status.textContent=e.message}
 };
 $('resetInstructions').onclick=()=>{$('aiInstructions').value=defaultInstructions;$('instrStatus').textContent='Recuerda guardar'};
+
+// Recordatorios de vencimiento
+let defaultReminder='';
+async function loadReminderSettings(){
+  const r=await api('/api/reminders/settings');
+  defaultReminder=r.defaultTemplate;
+  $('remDays').value=r.days;
+  $('remTemplate').value=r.template;
+  $('remStatus').textContent='';
+}
+$('saveReminders').onclick=async()=>{
+  const st=$('remStatus');st.textContent='Guardando…';
+  try{await api('/api/reminders/settings',{method:'POST',body:JSON.stringify({days:Number($('remDays').value),template:$('remTemplate').value})});st.textContent='Guardado'}
+  catch(e){st.textContent=e.message}
+};
+$('resetReminder').onclick=()=>{$('remTemplate').value=defaultReminder;$('remStatus').textContent='Recuerda guardar'};
+
+// Clientes (datos de StreamTrack dentro del panel)
+let clients=[], clientFilter='all', editingId=null, lastClientsHtml='';
+const CLIENT_STATUS={expired:['Vencida','bad'],soon:['Por vencer','running'],active:['Activa','done']};
+const setClientMsg=t=>{$('clientMsg').textContent=t};
+const todayPlus=n=>new Date(Date.now()+n*864e5).toLocaleDateString('en-CA');
+async function loadClients(){clients=await api('/api/clients');renderClients()}
+function renderClients(){
+  const list=clients.filter(c=>clientFilter==='all'||(clientFilter==='noauth'?!c.authorized:c.status===clientFilter));
+  const html=list.map(c=>{
+    const [label,cls]=CLIENT_STATUS[c.status];
+    const auth=c.authorized?'<span class="chip auth">Autoriza avisos</span>':'<span class="chip noauth">Sin autorización</span>';
+    return `<div class="camp-row">
+    <div style="min-width:0"><div class="camp-preview">${esc(c.name)} <span class="muted">· ${esc(c.platform)}</span></div>
+    <div class="camp-counts">+${esc(c.number)} · vence ${esc(c.end_date)}${c.reminded?' · aviso enviado':''}</div></div>
+    <div class="row-actions"><span class="chip ${cls}">${label}</span>${auth}
+      <button class="btn btn-ghost mini" data-act="remind" data-id="${c.id}" ${c.authorized?'':'disabled'}>Avisar</button>
+      <button class="btn btn-ghost mini" data-act="edit" data-id="${c.id}">Editar</button>
+      <button class="btn btn-ghost mini" data-act="delete" data-id="${c.id}">Eliminar</button></div></div>`;
+  }).join('')||'<p class="muted" style="padding:6px 12px">No hay clientes en esta vista.</p>';
+  if(html!==lastClientsHtml){lastClientsHtml=html;$('clientList').innerHTML=html}
+}
+$('clientFilters').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-cf]');if(!b)return;
+  clientFilter=b.dataset.cf;
+  document.querySelectorAll('#clientFilters .chip').forEach(x=>x.classList.toggle('on',x===b));
+  lastClientsHtml='';renderClients();
+});
+$('clientList').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-act]');if(!b||b.disabled)return;
+  const id=Number(b.dataset.id);const c=clients.find(x=>x.id===id);if(!c)return;
+  if(b.dataset.act==='edit'){openClientForm(c);return}
+  try{
+    if(b.dataset.act==='delete'){
+      if(!confirm(`¿Eliminar a ${c.name} de la lista?`))return;
+      await api('/api/clients/'+id,{method:'DELETE'});setClientMsg('Cliente eliminado');
+    }
+    if(b.dataset.act==='remind'){
+      if(!confirm(`¿Enviar ahora el aviso de vencimiento a ${c.name}?`))return;
+      await api(`/api/clients/${id}/remind`,{method:'POST'});setClientMsg('Aviso enviado a '+c.name);
+    }
+  }catch(err){setClientMsg(err.message)}
+  await loadClients();
+});
+function openClientForm(c){
+  editingId=c?c.id:null;
+  $('cName').value=c?c.name:'';
+  $('cNumber').value=c?c.number:'';
+  $('cPlatform').value=c?c.platform:'Netflix';
+  $('cProfile').value=c?c.profile:'';
+  $('cEnd').value=c?c.end_date:todayPlus(30);
+  $('cNotes').value=c?c.notes:'';
+  $('cAuth').checked=Boolean(c&&c.authorized);
+  $('clientFormTitle').textContent=c?'Editar cliente':'Nuevo cliente';
+  $('cStatus').textContent='';
+  $('clientForm').classList.remove('hidden');
+  $('cName').focus();
+}
+$('newClientBtn').onclick=()=>{
+  if(!$('clientForm').classList.contains('hidden')){$('clientForm').classList.add('hidden');return}
+  openClientForm(null);
+};
+$('cCancel').onclick=()=>$('clientForm').classList.add('hidden');
+$('clientForm').onsubmit=async e=>{
+  e.preventDefault();const st=$('cStatus');st.textContent='Guardando…';
+  try{
+    await api('/api/clients',{method:'POST',body:JSON.stringify({id:editingId,name:$('cName').value,number:$('cNumber').value,platform:$('cPlatform').value,profile:$('cProfile').value,end_date:$('cEnd').value,notes:$('cNotes').value,authorized:$('cAuth').checked})});
+    $('clientForm').classList.add('hidden');editingId=null;setClientMsg('Cliente guardado');
+    await loadClients();
+  }catch(err){st.textContent=err.message}
+};
+$('stFile').onchange=async()=>{
+  const f=$('stFile').files[0];if(!f)return;
+  setClientMsg('Importando…');
+  try{
+    const data=JSON.parse(await f.text());
+    const r=await api('/api/clients/import',{method:'POST',body:JSON.stringify({accounts:data.accounts||[]})});
+    setClientMsg(`Importados ${r.added}. Ya existían ${r.skipped}. Sin datos completos ${r.invalid}. Marca "Autoriza avisos" en cada cliente que lo haya aceptado.`);
+    await loadClients();
+  }catch(err){setClientMsg('No pude leer ese archivo: '+err.message)}
+  $('stFile').value='';
+};
 
 const CAMP_STATUS={done:'Terminada',running:'En curso',queued:'En cola'};
 async function loadCampaigns(){
