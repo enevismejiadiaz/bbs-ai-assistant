@@ -80,6 +80,8 @@ CREATE INDEX IF NOT EXISTS idx_items_campaign ON campaign_items(campaign_id, sta
 const insertMessage = db.prepare('INSERT INTO messages(jid,role,content) VALUES(?,?,?)');
 const upsertChat = db.prepare(`INSERT INTO chats(jid,name,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
  ON CONFLICT(jid) DO UPDATE SET name=excluded.name,updated_at=CURRENT_TIMESTAMP`);
+const ensureChat = db.prepare(`INSERT INTO chats(jid,name,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
+ ON CONFLICT(jid) DO UPDATE SET updated_at=CURRENT_TIMESTAMP`);
 let sock = null;
 let qrData = null;
 let connection = 'disconnected';
@@ -136,8 +138,24 @@ app.post('/api/chats/:jid/reply', auth, async (req, res) => {
   try {
     await sock.sendMessage(req.params.jid, { text });
     insertMessage.run(req.params.jid, 'assistant', `[ASESOR] ${text}`);
-    upsertChat.run(req.params.jid, req.params.jid);
+    ensureChat.run(req.params.jid, req.params.jid);
     res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+app.post('/api/chats/new', auth, async (req, res) => {
+  const number = normalizeNumber(req.body?.number);
+  const text = String(req.body?.text || '').trim();
+  if (!number) return res.status(400).json({ error: 'Número inválido. Usa 10 dígitos (3xx…) o con código 57.' });
+  if (!text || text.length > 1000) return res.status(400).json({ error: 'Escribe un mensaje de 1 a 1000 caracteres.' });
+  if (!sock || connection !== 'connected') return res.status(503).json({ error: 'WhatsApp no está conectado' });
+  try {
+    const [found] = await sock.onWhatsApp(`${number}@s.whatsapp.net`);
+    if (!found?.exists) return res.status(404).json({ error: 'Ese número no tiene WhatsApp.' });
+    if (isOptedOut.get(found.jid)) return res.status(409).json({ error: 'Este cliente pidió no recibir mensajes (STOP).' });
+    await sock.sendMessage(found.jid, { text });
+    ensureChat.run(found.jid, number);
+    insertMessage.run(found.jid, 'assistant', `[ASESOR] ${text}`);
+    res.json({ ok: true, jid: found.jid });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -172,7 +190,7 @@ async function runCampaign(id) {
         if (!found?.exists) { setItem.run('not_on_whatsapp', null, null, null, item.id); continue; }
         if (isOptedOut.get(found.jid)) { setItem.run('optout', found.jid, null, null, item.id); continue; }
         await sock.sendMessage(found.jid, { text: campaign.message + CAMPAIGN_FOOTER });
-        upsertChat.run(found.jid, item.number);
+        ensureChat.run(found.jid, item.number);
         insertMessage.run(found.jid, 'assistant', `[CAMPAÑA] ${campaign.message}`);
         setItem.run('sent', found.jid, null, stamp(), item.id);
       } catch (e) {
