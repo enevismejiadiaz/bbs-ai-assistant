@@ -76,12 +76,28 @@ CREATE TABLE IF NOT EXISTS campaign_items (
  sent_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_items_campaign ON campaign_items(campaign_id, status);
+CREATE TABLE IF NOT EXISTS settings (
+ key TEXT PRIMARY KEY,
+ value TEXT NOT NULL
+);
 `);
 const insertMessage = db.prepare('INSERT INTO messages(jid,role,content) VALUES(?,?,?)');
 const upsertChat = db.prepare(`INSERT INTO chats(jid,name,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
  ON CONFLICT(jid) DO UPDATE SET name=excluded.name,updated_at=CURRENT_TIMESTAMP`);
 const ensureChat = db.prepare(`INSERT INTO chats(jid,name,updated_at) VALUES(?,?,CURRENT_TIMESTAMP)
  ON CONFLICT(jid) DO UPDATE SET updated_at=CURRENT_TIMESTAMP`);
+const DEFAULT_INSTRUCTIONS = `Usa el formato de WhatsApp, no Markdown: *negrita* con un asterisco a cada lado, _cursiva_ con guiones bajos y listas con guiones. No uses almohadillas (#), dobles asteriscos (**) ni tablas.
+Usa emojis relevantes en los mensajes, dos o tres por mensaje, sin exagerar. Por ejemplo 🎬 📺 ✅ 💳.
+Escribe mensajes cortos y amables.`;
+const getSetting = db.prepare('SELECT value FROM settings WHERE key=?');
+const setSetting = db.prepare(`INSERT INTO settings(key,value) VALUES(?,?)
+ ON CONFLICT(key) DO UPDATE SET value=excluded.value`);
+function aiInstructions() {
+  const row = getSetting.get('ai_instructions');
+  return row ? row.value : DEFAULT_INSTRUCTIONS;
+}
+// Convierte el Markdown que a veces devuelve Gemini al formato de WhatsApp.
+const toWhatsApp = t => t.replace(/\*\*(.+?)\*\*/gs, '*$1*').replace(/^#{1,6}\s+(.*)$/gm, '*$1*');
 let sock = null;
 let qrData = null;
 let connection = 'disconnected';
@@ -112,6 +128,15 @@ function auth(req, res, next) {
 app.post('/api/login', (req, res) => {
   if ((req.body?.password || '') !== ADMIN_PASSWORD) return res.status(401).json({ error: 'Clave incorrecta' });
   res.json({ ok: true, token: ADMIN_PASSWORD });
+});
+app.get('/api/settings', auth, (req, res) => {
+  res.json({ instructions: aiInstructions(), defaults: DEFAULT_INSTRUCTIONS });
+});
+app.post('/api/settings', auth, (req, res) => {
+  const instructions = String(req.body?.instructions ?? '').trim();
+  if (instructions.length > 2000) return res.status(400).json({ error: 'Máximo 2000 caracteres' });
+  setSetting.run('ai_instructions', instructions);
+  res.json({ ok: true, instructions });
 });
 app.get('/api/status', auth, (req, res) => {
   res.json({ connection, qr: qrData, lastError, aiConfigured: Boolean(GEMINI_API_KEY), model: MODEL, business: BUSINESS });
@@ -253,7 +278,8 @@ function enqueue(jid, task) {
 async function askGemini(jid, prompt, media) {
   if (!GEMINI_API_KEY) return 'En este momento no puedo responder. Intenta de nuevo en unos minutos.';
   const history = db.prepare('SELECT role,content FROM messages WHERE jid=? ORDER BY id DESC LIMIT ?').all(jid, MAX_HISTORY).reverse();
-  const system = `Eres ${BOT_NAME}, asistente virtual de ${BUSINESS}. Atiendes clientes en español colombiano, con amabilidad, claridad y mensajes breves. Tu objetivo es orientar y ayudar a comprar sin presionar. No inventes precios, disponibilidad, garantías, medios de pago ni condiciones. Si no tienes un dato confirmado, dilo con honestidad y ofrece lo que sí sabes. Tú atiendes todo el proceso: consultas, planes, pagos, entrega, reclamos y garantías, aplicando solo la política de la información oficial. Si la política no cubre un caso, dilo con honestidad sin prometer nada. No menciones asesores ni atención humana, salvo cuando el cliente esté a punto de pagar: solo entonces puedes indicarle que un asesor lo acompaña en el pago. No solicites contraseñas, códigos de verificación ni datos bancarios. No afirmes que un pago fue recibido sin confirmación.${KNOWLEDGE ? `\n\nInformación oficial del negocio. Úsala para precios, planes, pagos y garantía; no digas nada que no esté aquí:\n${KNOWLEDGE}` : ''}`;
+  const instr = aiInstructions().trim();
+  const system = `Eres ${BOT_NAME}, asistente virtual de ${BUSINESS}. Atiendes clientes en español colombiano, con amabilidad, claridad y mensajes breves. Tu objetivo es orientar y ayudar a comprar sin presionar. No inventes precios, disponibilidad, garantías, medios de pago ni condiciones. Si no tienes un dato confirmado, dilo con honestidad y ofrece lo que sí sabes. Tú atiendes todo el proceso: consultas, planes, pagos, entrega, reclamos y garantías, aplicando solo la política de la información oficial. Si la política no cubre un caso, dilo con honestidad sin prometer nada. No menciones asesores ni atención humana, salvo cuando el cliente esté a punto de pagar: solo entonces puedes indicarle que un asesor lo acompaña en el pago. No solicites contraseñas, códigos de verificación ni datos bancarios. No afirmes que un pago fue recibido sin confirmación.${KNOWLEDGE ? `\n\nInformación oficial del negocio. Úsala para precios, planes, pagos y garantía; no digas nada que no esté aquí:\n${KNOWLEDGE}` : ''}${instr ? `\n\nInstrucciones de estilo del administrador. Síguelas en la forma de escribir y en el formato, pero no cambian las reglas anteriores:\n${instr}` : ''}`;
   const contents = history.map(x => ({
     role: x.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: x.content }]
@@ -274,8 +300,8 @@ async function askGemini(jid, prompt, media) {
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error?.message || `Gemini HTTP ${response.status}`);
-  return data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim()
-    || 'No pude generar una respuesta. ¿Me lo escribes de nuevo, por favor?';
+  const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+  return text ? toWhatsApp(text) : 'No pude generar una respuesta. ¿Me lo escribes de nuevo, por favor?';
 }
 async function handleIncoming(m) {
   if (!m.message || m.key.fromMe || m.key.remoteJid === 'status@broadcast') return;

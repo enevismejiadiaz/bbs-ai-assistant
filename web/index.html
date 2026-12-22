@@ -205,6 +205,7 @@ textarea.field{resize:vertical;min-height:90px}
     <button class="nav-btn" data-nav="home"><span data-icon="home"></span><span>Inicio</span></button>
     <button class="nav-btn" data-nav="chats"><span data-icon="chat"></span><span>Chats</span></button>
     <button class="nav-btn" data-nav="campaigns"><span data-icon="megaphone"></span><span>Campañas</span></button>
+    <button class="nav-btn" data-nav="settings"><span data-icon="settings"></span><span>Ajustes</span></button>
     <div class="spacer"></div>
     <button id="logout" class="nav-btn"><span data-icon="logout"></span><span>Salir</span></button>
   </nav>
@@ -274,6 +275,21 @@ textarea.field{resize:vertical;min-height:90px}
       </aside>
     </section>
 
+    <!-- Ajustes -->
+    <section id="view-settings" class="view">
+      <section class="card campaign">
+        <div class="pane-head" style="margin-bottom:6px"><h3>Instrucciones para la IA</h3></div>
+        <p class="muted" style="margin:0 0 16px">Escribe cómo debe hablar el asistente, qué formato usar y cuántos emojis. Estas instrucciones no cambian las reglas de precios, garantías ni pagos.</p>
+        <textarea id="aiInstructions" class="field" rows="10" maxlength="2000" placeholder="Ejemplo: usa emojis y negritas con *así*. Mensajes cortos."></textarea>
+        <div style="margin-top:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <button id="saveInstructions" class="btn" type="button">Guardar</button>
+          <button id="resetInstructions" class="btn btn-ghost" type="button">Restaurar recomendadas</button>
+          <span id="instrStatus" class="muted"></span>
+        </div>
+        <p class="note">Los cambios aplican a los mensajes que responda el asistente desde ahora.</p>
+      </section>
+    </section>
+
     <!-- Campañas -->
     <section id="view-campaigns" class="view">
       <section class="card campaign">
@@ -328,6 +344,7 @@ const ICONS={
   upload:'<path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4.5 14.5v3.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5"/>',
   chev:'<path d="M15 5l-7 7 7 7"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  settings:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   pause:'<rect x="7" y="5" width="3.5" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="3.5" height="14" rx="1.2" fill="currentColor"/>',
   play:'<path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" fill="currentColor"/>'
 };
@@ -348,13 +365,14 @@ const fmtTime=s=>{if(!s)return '';const d=new Date(String(s).replace(' ','T')+'Z
 
 async function api(url,opts={}){const r=await fetch(endpoint(url),{...opts,headers:{'Content-Type':'application/json','Authorization':'Bearer '+token,...opts.headers}});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Error');return r.json()}
 
-const VIEW_TITLES={home:'Inicio',chats:'Chats',campaigns:'Campañas'};
+const VIEW_TITLES={home:'Inicio',chats:'Chats',campaigns:'Campañas',settings:'Ajustes'};
 function showView(name){
   if(!VIEW_TITLES[name])name='chats';
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));
   document.querySelectorAll('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===name));
   $('viewTitle').textContent=VIEW_TITLES[name];
   localStorage.setItem('bbs_view',name);
+  if(name==='settings')loadSettings().catch(()=>{});
 }
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>showView(b.dataset.nav));
 
@@ -454,6 +472,20 @@ $('newChatForm').onsubmit=async e=>{
     selectChat(r.jid);
   }catch(err){status.textContent=err.message}
 };
+
+let defaultInstructions='';
+async function loadSettings(){
+  const s=await api('/api/settings');
+  defaultInstructions=s.defaults;
+  $('aiInstructions').value=s.instructions;
+  $('instrStatus').textContent='';
+}
+$('saveInstructions').onclick=async()=>{
+  const status=$('instrStatus');status.textContent='Guardando…';
+  try{await api('/api/settings',{method:'POST',body:JSON.stringify({instructions:$('aiInstructions').value})});status.textContent='Guardado'}
+  catch(e){status.textContent=e.message}
+};
+$('resetInstructions').onclick=()=>{$('aiInstructions').value=defaultInstructions;$('instrStatus').textContent='Recuerda guardar'};
 
 const CAMP_STATUS={done:'Terminada',running:'En curso',queued:'En cola'};
 async function loadCampaigns(){
